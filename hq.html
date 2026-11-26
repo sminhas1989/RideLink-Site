@@ -297,6 +297,7 @@
   /* growth chart */
   .chart-wrap { width: 100%; }
   canvas#growthChart { width: 100%; height: 160px; display: block; }
+  canvas#totalChart { width: 100%; height: 200px; display: block; cursor: crosshair; touch-action: pan-y; }
   .chart-caption {
     font-size: 11px;
     color: var(--text-secondary);
@@ -534,6 +535,17 @@
 
         <div class="panel">
           <div class="panel-title">
+            <h2>Total Riders — Over Time</h2>
+            <span class="panel-count" id="totalChartReadout"></span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="totalChart" width="600" height="200" role="img" aria-label="Line chart of total rider accounts over time"></canvas>
+            <div class="chart-caption" id="totalChartCaption">Running total of rider accounts by day. Hover or tap the line for a specific day.</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">
             <h2>Growth — Signups / Day</h2>
             <span class="panel-count">Last 30 days</span>
           </div>
@@ -749,6 +761,169 @@
       ctx.lineTo(width, height - 16.5);
       ctx.stroke();
     }
+
+    // ---- Total riders over time (cumulative) ----
+    // Built from the same real per-day signup series as the bar chart,
+    // anchored to the live total so the last point always equals the
+    // "Total Riders" card. Nothing is estimated.
+    const TOTAL_CHART_DAYS = 180; // get_hq_growth_series caps at 180
+    let lastTotalSeries = [];
+    let totalHoverIndex = null;
+
+    function formatDay(day) {
+      const [y, m, d] = String(day).slice(0, 10).split('-').map(Number);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${months[m - 1]} ${d}`;
+    }
+
+    function buildTotalSeries(series, totalNow) {
+      if (!series.length) return [];
+      const sum = series.reduce((acc, d) => acc + d.signups, 0);
+      const end = Number.isFinite(totalNow) ? totalNow : sum;
+      let running = Math.max(0, end - sum); // riders who joined before the window
+      const points = series.map((d) => {
+        running += d.signups;
+        return { day: d.day, total: running, signups: d.signups };
+      });
+      // Drop the empty lead-in before the first rider, keeping one zero day as the origin.
+      const first = points.findIndex((pt) => pt.total > 0);
+      return first > 1 ? points.slice(first - 1) : points;
+    }
+
+    function totalChartGeometry(canvas) {
+      const width = canvas.clientWidth || 600;
+      const height = 200;
+      return { width, height, left: 38, right: 14, top: 14, bottom: 24 };
+    }
+
+    function renderTotalChart(points) {
+      lastTotalSeries = points;
+      const canvas = document.getElementById('totalChart');
+      const readout = document.getElementById('totalChartReadout');
+      const ctx = canvas.getContext('2d');
+      const g = totalChartGeometry(canvas);
+      canvas.width = g.width * window.devicePixelRatio;
+      canvas.height = g.height * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      ctx.clearRect(0, 0, g.width, g.height);
+
+      if (points.length < 2) {
+        readout.textContent = '';
+        ctx.fillStyle = '#8a8f99';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Not enough history yet', g.width / 2, g.height / 2);
+        return;
+      }
+
+      const plotW = g.width - g.left - g.right;
+      const plotH = g.height - g.top - g.bottom;
+      const maxTotal = Math.max(1, points[points.length - 1].total, ...points.map((pt) => pt.total));
+      // Round the axis top up to a clean number.
+      const mag = Math.pow(10, Math.floor(Math.log10(maxTotal)));
+      const axisMax = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= maxTotal) || maxTotal;
+      const xAt = (i) => g.left + (i / (points.length - 1)) * plotW;
+      const yAt = (v) => g.top + plotH - (v / axisMax) * plotH;
+
+      // Gridlines + y labels
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
+      [0, 0.5, 1].forEach((f) => {
+        const v = axisMax * f;
+        const y = Math.round(yAt(v)) + 0.5;
+        ctx.strokeStyle = '#2a2a2a';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(g.left, y);
+        ctx.lineTo(g.width - g.right, y);
+        ctx.stroke();
+        ctx.fillStyle = '#8a8f99';
+        ctx.fillText(Math.round(v).toLocaleString(), g.left - 8, y);
+      });
+
+      // Area fill
+      const fill = ctx.createLinearGradient(0, g.top, 0, g.top + plotH);
+      fill.addColorStop(0, 'rgba(140, 255, 0, 0.28)');
+      fill.addColorStop(1, 'rgba(140, 255, 0, 0)');
+      ctx.beginPath();
+      ctx.moveTo(xAt(0), yAt(0));
+      points.forEach((pt, i) => ctx.lineTo(xAt(i), yAt(pt.total)));
+      ctx.lineTo(xAt(points.length - 1), yAt(0));
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      // Line
+      ctx.beginPath();
+      points.forEach((pt, i) => (i ? ctx.lineTo(xAt(i), yAt(pt.total)) : ctx.moveTo(xAt(i), yAt(pt.total))));
+      ctx.strokeStyle = '#8cff00';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // X labels: first, middle, last
+      ctx.fillStyle = '#8a8f99';
+      ctx.textBaseline = 'alphabetic';
+      const mid = Math.floor((points.length - 1) / 2);
+      [[0, 'left'], [mid, 'center'], [points.length - 1, 'right']].forEach(([i, align]) => {
+        ctx.textAlign = align;
+        ctx.fillText(formatDay(points[i].day), xAt(i), g.height - 6);
+      });
+
+      // Marker: hovered day, else the latest
+      const hovering = totalHoverIndex != null && totalHoverIndex < points.length;
+      const mi = hovering ? totalHoverIndex : points.length - 1;
+      const mx = xAt(mi);
+      const my = yAt(points[mi].total);
+      if (hovering) {
+        ctx.strokeStyle = 'rgba(245, 246, 248, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(mx) + 0.5, g.top);
+        ctx.lineTo(Math.round(mx) + 0.5, g.top + plotH);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(mx, my, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#8cff00';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#0b0b0b';
+      ctx.stroke();
+
+      if (hovering) {
+        const pt = points[mi];
+        readout.textContent = `${formatDay(pt.day)} · ${pt.total.toLocaleString()} riders (+${pt.signups.toLocaleString()})`;
+      } else {
+        const gained = points[points.length - 1].total - points[0].total;
+        readout.textContent = `+${gained.toLocaleString()} in ${points.length - 1} days`;
+      }
+    }
+
+    (function wireTotalChartHover() {
+      const canvas = document.getElementById('totalChart');
+      const setFromEvent = (event) => {
+        if (lastTotalSeries.length < 2) return;
+        const rect = canvas.getBoundingClientRect();
+        const g = totalChartGeometry(canvas);
+        const ratio = (event.clientX - rect.left - g.left) / (g.width - g.left - g.right);
+        const index = Math.round(Math.min(1, Math.max(0, ratio)) * (lastTotalSeries.length - 1));
+        if (index !== totalHoverIndex) {
+          totalHoverIndex = index;
+          renderTotalChart(lastTotalSeries);
+        }
+      };
+      const clear = () => {
+        if (totalHoverIndex == null) return;
+        totalHoverIndex = null;
+        renderTotalChart(lastTotalSeries);
+      };
+      canvas.addEventListener('pointermove', setFromEvent);
+      canvas.addEventListener('pointerdown', setFromEvent);
+      canvas.addEventListener('pointerleave', clear);
+      canvas.addEventListener('pointercancel', clear);
+    })();
 
     function formatBytes(bytes) {
       if (bytes == null) return '—';
@@ -996,7 +1171,7 @@
         const calls = {
           stats: supabase.rpc('get_signup_stats'),
           rides: supabase.rpc('get_hq_live_rides'),
-          growth: supabase.rpc('get_hq_growth_series', { days_count: 30 }),
+          growth: supabase.rpc('get_hq_growth_series', { days_count: TOTAL_CHART_DAYS }),
           dbHealth: supabase.rpc('get_hq_db_health', { hours_count: 24 }),
           geo: supabase.rpc('get_hq_user_geo'),
           recent: supabase.rpc('get_hq_recent_signups', { result_limit: 15 }),
@@ -1023,7 +1198,9 @@
         }
 
         renderLiveRides(ridesRes.data || []);
-        renderGrowthChart(growthRes.data || []);
+        const growthAll = growthRes.data || [];
+        renderGrowthChart(growthAll.slice(-30));
+        renderTotalChart(buildTotalSeries(growthAll, stats ? Number(stats.total_signups) : NaN));
         renderDbHealth(dbHealthRes.data || []);
         renderWorldMap(geoRes.data || []);
         renderLiveFeed(recentRes.data || [], ridesRes.data || []);
@@ -1039,6 +1216,7 @@
 
     window.addEventListener('resize', () => {
       if (lastGrowthSeries.length) renderGrowthChart(lastGrowthSeries);
+      if (lastTotalSeries.length) renderTotalChart(lastTotalSeries);
       if (lastDbHealthSeries.length) renderDbHealth(lastDbHealthSeries);
       if (worldMap) worldMap.invalidateSize();
     });
