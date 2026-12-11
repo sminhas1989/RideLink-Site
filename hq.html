@@ -309,8 +309,9 @@
     filter: saturate(0.8) contrast(1.05);
   }
   .leaflet-container { background: #050705; font-family: inherit; }
-  /* tint the basemap toward a green ops screen */
-  .leaflet-tile { filter: brightness(0.92) sepia(0.5) hue-rotate(58deg) saturate(1.7); }
+  /* glowing wireframe continents (world-atlas GeoJSON, see addWorldLandOutline) —
+     replaces a raster basemap entirely for the "holographic blue map" look */
+  .land-glow { filter: drop-shadow(0 0 4px rgba(63, 168, 255, 0.85)); }
 
   /* overlays — all pointer-events:none so the map stays draggable */
   .map-shell > .map-fx { position: absolute; inset: 0; pointer-events: none; z-index: 450; }
@@ -320,6 +321,28 @@
       linear-gradient(90deg, rgba(140, 255, 0, 0.06) 1px, transparent 1px);
     background-size: 46px 46px;
     mix-blend-mode: screen;
+  }
+  .map-dotgrid {
+    background-image: radial-gradient(rgba(63, 168, 255, 0.5) 1px, transparent 1.3px);
+    background-size: 13px 13px;
+    mix-blend-mode: screen;
+    opacity: 0.45;
+  }
+  /* a handful of fixed "comet" streaks, like the reference's data-flow
+     lines — a short glowing gradient trail that flies across and fades */
+  .map-comet {
+    position: absolute;
+    width: 2px; height: 46px;
+    background: linear-gradient(to bottom, rgba(170, 220, 255, 0) 0%, rgba(170, 220, 255, 0.9) 85%, #ffffff 100%);
+    filter: drop-shadow(0 0 4px rgba(120, 190, 255, 0.9));
+    animation: cometfly 3.2s linear infinite;
+    opacity: 0;
+  }
+  @keyframes cometfly {
+    0% { transform: translate(0, 0) rotate(var(--comet-angle, 25deg)); opacity: 0; }
+    8% { opacity: 0.9; }
+    85% { opacity: 0.6; }
+    100% { transform: translate(var(--comet-dx, 90px), var(--comet-dy, 220px)) rotate(var(--comet-angle, 25deg)); opacity: 0; }
   }
   .map-vignette {
     background: radial-gradient(ellipse at center, transparent 48%, rgba(0, 0, 0, 0.55) 100%);
@@ -396,8 +419,8 @@
   .event-dot.faded, .ride-dot.faded, .crew-dot.faded { opacity: 0.35; }
 
   /* glowing arc links between hubs (Leaflet SVG paths) */
-  path.arc { stroke: var(--lime); stroke-width: 1.1; fill: none; opacity: 0.45;
-    filter: drop-shadow(0 0 3px rgba(140,255,0,0.85)); stroke-dasharray: 5 9; animation: arcflow 1.1s linear infinite; }
+  path.arc { stroke: #3fa8ff; stroke-width: 1.1; fill: none; opacity: 0.5;
+    filter: drop-shadow(0 0 3px rgba(63,168,255,0.85)); stroke-dasharray: 5 9; animation: arcflow 1.1s linear infinite; }
   @keyframes arcflow { to { stroke-dashoffset: -14; } }
 
   .leaflet-tooltip {
@@ -473,9 +496,15 @@
       <div class="map-shell">
         <div id="worldMap"></div>
         <div class="map-fx map-grid"></div>
+        <div class="map-fx map-dotgrid"></div>
         <div class="map-fx map-scan"></div>
         <div class="map-fx map-scanlines"></div>
         <div class="map-fx map-vignette"></div>
+        <div class="map-comet" style="top:8%; left:15%; --comet-angle:22deg; --comet-dx:95px; --comet-dy:230px; animation-delay:0s;"></div>
+        <div class="map-comet" style="top:4%; left:62%; --comet-angle:-18deg; --comet-dx:-80px; --comet-dy:220px; animation-delay:1.1s;"></div>
+        <div class="map-comet" style="top:12%; left:80%; --comet-angle:28deg; --comet-dx:100px; --comet-dy:240px; animation-delay:2.3s;"></div>
+        <div class="map-comet" style="top:2%; left:38%; --comet-angle:-12deg; --comet-dx:-60px; --comet-dy:210px; animation-delay:0.6s;"></div>
+        <div class="map-comet" style="top:10%; left:28%; --comet-angle:15deg; --comet-dx:70px; --comet-dy:235px; animation-delay:3.4s;"></div>
         <div class="map-corner tl"></div>
         <div class="map-corner tr"></div>
         <div class="map-corner bl"></div>
@@ -520,6 +549,7 @@
 
   <script type="module">
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+    import { feature } from 'https://esm.sh/topojson-client@3';
 
     // Same public anon/publishable key already shipped inside the
     // RideLink mobile app and signups.html — safe to embed, since
@@ -934,6 +964,35 @@
     let eventLayer = null;
     let rideLayer = null;
     let worldFitted = false;
+    let worldLandLoaded = false;
+
+    async function addWorldLandOutline() {
+      if (worldLandLoaded || !worldMap) return;
+      worldLandLoaded = true;
+      // Dedicated pane below Leaflet's default overlay/marker panes (400/600)
+      // so the land outline always sits under every marker/arc regardless of
+      // whether this fetch resolves before or after they're drawn.
+      worldMap.createPane('landPane');
+      worldMap.getPane('landPane').style.zIndex = 200;
+      try {
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json');
+        const topo = await res.json();
+        const geo = feature(topo, topo.objects.land);
+        L.geoJSON(geo, {
+          interactive: false,
+          pane: 'landPane',
+          style: {
+            className: 'land-glow',
+            color: '#3fa8ff',
+            weight: 1,
+            fillColor: '#0b2d4d',
+            fillOpacity: 0.3,
+          },
+        }).addTo(worldMap);
+      } catch (error) {
+        console.warn('[hq] world land outline unavailable:', error);
+      }
+    }
 
     function ensureWorldMap() {
       if (worldMap || typeof L === 'undefined') return;
@@ -943,17 +1002,13 @@
         zoomControl: true,
         minZoom: 1,
       }).setView([25, 5], 2);
-      // Esri's Dark Gray Canvas — a genuinely dark basemap that needs no
-      // API key (CARTO's free basemaps now require one). Base + label
-      // reference as two layers.
-      L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 16 },
-      ).addTo(worldMap);
-      L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 16 },
-      ).addTo(worldMap);
+      // No raster basemap — a sci-fi "holographic world map" reference
+      // (glowing wireframe continents + dot texture on black) replaced
+      // the Esri Dark Gray tiles entirely. Land outline is real
+      // world-atlas geometry (same small topojson source used for other
+      // RideLink map work), not an image, so it zooms/pans natively with
+      // everything else drawn on this map.
+      addWorldLandOutline();
       arcLayer = L.layerGroup().addTo(worldMap);
       // Crews/events/group-rides plot at their own real stored
       // coordinates (unlike riders, which only have a free-text city and
@@ -1126,9 +1181,9 @@
         placed.slice(1).forEach((r) => {
           L.polyline(arcPoints(hub, r.coord), {
             className: 'arc',
-            color: '#8cff00',
+            color: '#3fa8ff',
             weight: 1.1,
-            opacity: 0.45,
+            opacity: 0.5,
             interactive: false,
           }).addTo(arcLayer);
         });
