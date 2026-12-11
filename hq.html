@@ -17,6 +17,7 @@
     --text-secondary: #8a8f99;
     --lime: #8cff00;
     --blue: #2f8fff;
+    --purple: #b06bff;
     --danger: #ff4d4d;
     --warning: #ffb020;
   }
@@ -168,7 +169,7 @@
   /* snapshot row */
   .snapshot-row {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 14px;
     margin-bottom: 28px;
   }
@@ -406,6 +407,28 @@
   .geo-dot.active .ring { animation: ping 1.6s ease-out infinite; }
   @keyframes ping { 0% { transform: scale(0.8); opacity: 0.9; } 100% { transform: scale(2.6); opacity: 0; } }
 
+  /* crew / event / group-ride markers — same reticle language, different shape+color per type */
+  .crew-dot {
+    width: 100%; height: 100%; border-radius: 4px;
+    border: 1.5px solid var(--purple);
+    background: radial-gradient(circle, rgba(176, 107, 255, 0.35) 0%, rgba(176, 107, 255, 0.04) 72%);
+    box-shadow: 0 0 10px rgba(176, 107, 255, 0.55), inset 0 0 8px rgba(176, 107, 255, 0.3);
+  }
+  .event-dot {
+    width: 100%; height: 100%; transform: rotate(45deg);
+    border: 1.5px solid var(--blue);
+    background: radial-gradient(circle, rgba(47, 143, 255, 0.35) 0%, rgba(47, 143, 255, 0.04) 72%);
+    box-shadow: 0 0 10px rgba(47, 143, 255, 0.55), inset 0 0 8px rgba(47, 143, 255, 0.3);
+  }
+  .ride-dot {
+    width: 0; height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-bottom: 15px solid var(--warning);
+    filter: drop-shadow(0 0 6px rgba(255, 176, 32, 0.65));
+  }
+  .event-dot.faded, .ride-dot.faded, .crew-dot.faded { opacity: 0.35; }
+
   /* glowing arc links between hubs (Leaflet SVG paths) */
   path.arc { stroke: var(--lime); stroke-width: 1.1; fill: none; opacity: 0.45;
     filter: drop-shadow(0 0 3px rgba(140,255,0,0.85)); stroke-dasharray: 5 9; animation: arcflow 1.1s linear infinite; }
@@ -493,10 +516,6 @@
         <div class="snapshot-value" id="snapDau">—</div>
         <div class="snapshot-label">Daily Active</div>
       </div>
-      <div class="snapshot-card">
-        <div class="snapshot-value" id="snapWaitlist">—</div>
-        <div class="snapshot-label">Waitlist</div>
-      </div>
     </div>
 
     <div class="panel" style="margin-bottom: 18px;">
@@ -518,6 +537,7 @@
           <div><span class="rec"></span>Surveillance // Active</div>
           <div id="hudReadout"><span class="dim">Nodes</span> — &nbsp; <span class="dim">Live</span> —</div>
           <div id="hudClock" class="dim">--:--:-- UTC</div>
+          <div class="dim" style="margin-top:4px;">● Riders &nbsp; ■ Crews &nbsp; ◆ Events &nbsp; ▲ Rides</div>
         </div>
         <div class="map-ticker"><div class="map-ticker-track" id="tickerTrack"></div></div>
       </div>
@@ -993,6 +1013,9 @@
     let worldMap = null;
     let geoLayer = null;
     let arcLayer = null;
+    let crewLayer = null;
+    let eventLayer = null;
+    let rideLayer = null;
     let worldFitted = false;
 
     function ensureWorldMap() {
@@ -1015,8 +1038,82 @@
         { maxZoom: 16 },
       ).addTo(worldMap);
       arcLayer = L.layerGroup().addTo(worldMap);
+      // Crews/events/group-rides plot at their own real stored
+      // coordinates (unlike riders, which only have a free-text city and
+      // need the Nominatim geocode below) — added under geoLayer so rider
+      // dots stay the dominant layer where they overlap.
+      crewLayer = L.layerGroup().addTo(worldMap);
+      eventLayer = L.layerGroup().addTo(worldMap);
+      rideLayer = L.layerGroup().addTo(worldMap);
       geoLayer = L.layerGroup().addTo(worldMap);
       setTimeout(() => worldMap && worldMap.invalidateSize(), 60);
+    }
+
+    function crewIcon(memberCount) {
+      const size = Math.max(14, Math.min(28, 10 + (memberCount || 0) * 2));
+      return L.divIcon({
+        className: '',
+        html: `<div class="crew-dot" style="width:${size}px;height:${size}px;"></div>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+    }
+
+    function eventIcon(status) {
+      const faded = status === 'cancelled' ? ' faded' : '';
+      return L.divIcon({
+        className: '',
+        html: `<div class="event-dot${faded}" style="width:16px;height:16px;"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+    }
+
+    function rideIcon(status) {
+      const faded = status === 'ended' || status === 'cancelled' ? ' faded' : '';
+      return L.divIcon({
+        className: '',
+        html: `<div class="ride-dot${faded}"></div>`,
+        iconSize: [16, 15],
+        iconAnchor: [8, 15],
+      });
+    }
+
+    function renderEntityMarkers(crews, events, groupRides) {
+      if (!worldMap) return;
+      crewLayer.clearLayers();
+      eventLayer.clearLayers();
+      rideLayer.clearLayers();
+
+      (crews || []).forEach((c) => {
+        if (c.latitude == null || c.longitude == null) return;
+        const marker = L.marker([c.latitude, c.longitude], { icon: crewIcon(c.member_count) });
+        marker.bindTooltip(
+          `Crew — ${escapeHtml(c.name)} · ${c.member_count} member${c.member_count === 1 ? '' : 's'}`,
+          { direction: 'top' },
+        );
+        crewLayer.addLayer(marker);
+      });
+
+      (events || []).forEach((e) => {
+        if (e.latitude == null || e.longitude == null) return;
+        const marker = L.marker([e.latitude, e.longitude], { icon: eventIcon(e.status) });
+        marker.bindTooltip(
+          `Event — ${escapeHtml(e.title)} · ${e.status} · ${e.going_count} going`,
+          { direction: 'top' },
+        );
+        eventLayer.addLayer(marker);
+      });
+
+      (groupRides || []).forEach((g) => {
+        if (g.latitude == null || g.longitude == null) return;
+        const marker = L.marker([g.latitude, g.longitude], { icon: rideIcon(g.status) });
+        marker.bindTooltip(
+          `Group Ride — ${escapeHtml(g.title)} · ${g.status} · ${g.member_count} rider${g.member_count === 1 ? '' : 's'}`,
+          { direction: 'top' },
+        );
+        rideLayer.addLayer(marker);
+      });
     }
 
     async function geocodeCity(city) {
@@ -1069,20 +1166,23 @@
       return out;
     }
 
-    async function renderWorldMap(rows) {
+    async function renderWorldMap(rows, friendshipsByCity, assetCounts) {
       ensureWorldMap();
       if (!worldMap) return;
 
       const totalRiders = rows.reduce((sum, r) => sum + r.rider_count, 0);
       const ridingNow = rows.reduce((sum, r) => sum + r.active_now, 0);
+      const assets = (assetCounts?.crews || 0) + (assetCounts?.events || 0) + (assetCounts?.groupRides || 0);
       document.getElementById('worldCount').textContent =
-        `${rows.length} cities · ${totalRiders} riders${ridingNow ? ` · ${ridingNow} riding now` : ''}`;
+        `${rows.length} cities · ${totalRiders} riders${ridingNow ? ` · ${ridingNow} riding now` : ''}` +
+        ` · ${assetCounts?.crews ?? 0} crews · ${assetCounts?.events ?? 0} events · ${assetCounts?.groupRides ?? 0} group rides`;
       const hud = document.getElementById('hudReadout');
       if (hud) {
         hud.innerHTML =
           `<span class="dim">Nodes</span> ${rows.length} &nbsp; ` +
           `<span class="dim">Agents</span> ${totalRiders} &nbsp; ` +
-          `<span class="dim">Live</span> ${ridingNow}`;
+          `<span class="dim">Live</span> ${ridingNow} &nbsp; ` +
+          `<span class="dim">Assets</span> ${assets}`;
       }
 
       // Geocode only cities we've never seen, one at a time (Nominatim asks
@@ -1120,8 +1220,10 @@
       placed.forEach((r) => {
         const marker = L.marker(r.coord, { icon: dotIcon(r.rider_count, r.active_now > 0) });
         const activeStr = r.active_now > 0 ? ` · ${r.active_now} live` : '';
+        const friendRow = friendshipsByCity?.get(r.city);
+        const friendStr = friendRow?.friendships_7d ? ` · ${friendRow.friendships_7d} new friends (7d)` : '';
         marker.bindTooltip(
-          `${r.city} — ${r.rider_count} rider${r.rider_count === 1 ? '' : 's'}${activeStr}`,
+          `${escapeHtml(r.city)} — ${r.rider_count} rider${r.rider_count === 1 ? '' : 's'}${activeStr}${friendStr}`,
           { direction: 'top' },
         );
         geoLayer.addLayer(marker);
@@ -1175,10 +1277,14 @@
           dbHealth: supabase.rpc('get_hq_db_health', { hours_count: 24 }),
           geo: supabase.rpc('get_hq_user_geo'),
           recent: supabase.rpc('get_hq_recent_signups', { result_limit: 15 }),
+          cityFriendships: supabase.rpc('get_hq_city_friendships'),
+          crews: supabase.rpc('get_hq_map_crews'),
+          events: supabase.rpc('get_hq_map_events'),
+          groupRides: supabase.rpc('get_hq_map_group_rides'),
         };
         const entries = Object.entries(calls);
         const results = await Promise.all(entries.map(([, p]) => p));
-        const [statsRes, ridesRes, growthRes, dbHealthRes, geoRes, recentRes] = results;
+        const [statsRes, ridesRes, growthRes, dbHealthRes, geoRes, recentRes, cityFriendshipsRes, crewsRes, eventsRes, groupRidesRes] = results;
 
         for (let i = 0; i < entries.length; i++) {
           if (results[i].error) {
@@ -1194,7 +1300,6 @@
           document.getElementById('snapToday').textContent = stats.signups_today.toLocaleString();
           document.getElementById('snapWeek').textContent = stats.signups_this_week.toLocaleString();
           document.getElementById('snapDau').textContent = stats.daily_active_users.toLocaleString();
-          document.getElementById('snapWaitlist').textContent = stats.waitlist_total.toLocaleString();
         }
 
         renderLiveRides(ridesRes.data || []);
@@ -1202,7 +1307,16 @@
         renderGrowthChart(growthAll.slice(-30));
         renderTotalChart(buildTotalSeries(growthAll, stats ? Number(stats.total_signups) : NaN));
         renderDbHealth(dbHealthRes.data || []);
-        renderWorldMap(geoRes.data || []);
+        const crews = crewsRes.data || [];
+        const events = eventsRes.data || [];
+        const groupRides = groupRidesRes.data || [];
+        const friendshipsByCity = new Map((cityFriendshipsRes.data || []).map((row) => [row.city, row]));
+        renderWorldMap(geoRes.data || [], friendshipsByCity, {
+          crews: crews.length,
+          events: events.length,
+          groupRides: groupRides.length,
+        });
+        renderEntityMarkers(crews, events, groupRides);
         renderLiveFeed(recentRes.data || [], ridesRes.data || []);
 
         hqStatus.classList.remove('error');
