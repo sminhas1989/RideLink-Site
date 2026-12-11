@@ -535,6 +535,10 @@
         <div class="map-corner br"></div>
         <div class="map-hud">
           <div><span class="rec"></span>Surveillance // Active</div>
+          <div id="hudSnapshot">
+            <span class="dim">Total</span> — &nbsp; <span class="dim">Today</span> — &nbsp;
+            <span class="dim">7d</span> — &nbsp; <span class="dim">DAU</span> —
+          </div>
           <div id="hudReadout"><span class="dim">Nodes</span> — &nbsp; <span class="dim">Live</span> —</div>
           <div id="hudClock" class="dim">--:--:-- UTC</div>
           <div class="dim" style="margin-top:4px;">● Riders &nbsp; ■ Crews &nbsp; ◆ Events &nbsp; ▲ Rides</div>
@@ -1300,6 +1304,14 @@
           document.getElementById('snapToday').textContent = stats.signups_today.toLocaleString();
           document.getElementById('snapWeek').textContent = stats.signups_this_week.toLocaleString();
           document.getElementById('snapDau').textContent = stats.daily_active_users.toLocaleString();
+          const hudSnapshot = document.getElementById('hudSnapshot');
+          if (hudSnapshot) {
+            hudSnapshot.innerHTML =
+              `<span class="dim">Total</span> ${stats.total_signups.toLocaleString()} &nbsp; ` +
+              `<span class="dim">Today</span> ${stats.signups_today.toLocaleString()} &nbsp; ` +
+              `<span class="dim">7d</span> ${stats.signups_this_week.toLocaleString()} &nbsp; ` +
+              `<span class="dim">DAU</span> ${stats.daily_active_users.toLocaleString()}`;
+          }
         }
 
         renderLiveRides(ridesRes.data || []);
