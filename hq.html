@@ -1154,10 +1154,14 @@
         .filter((r) => r.coord);
       const pts = placed.map((r) => r.coord);
 
-      // Network links: from the biggest hub out to every other node.
-      if (placed.length > 1) {
-        const hub = placed[0].coord;
-        placed.slice(1).forEach((r) => {
+      // Network links: from RideLink's actual home base out to every other
+      // node — fixed to Houston, TX rather than "biggest city," so the hub
+      // doesn't jump to whichever market happens to be growing fastest
+      // (e.g. Jakarta's surge outnumbering Houston's rider count).
+      const hubRow = placed.find((r) => r.city && r.city.toLowerCase().includes('houston')) || placed[0];
+      if (placed.length > 1 && hubRow) {
+        const hub = hubRow.coord;
+        placed.filter((r) => r !== hubRow).forEach((r) => {
           L.polyline(arcPoints(hub, r.coord), {
             className: 'arc',
             color: '#3fa8ff',
