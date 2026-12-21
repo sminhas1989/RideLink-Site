@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
 <title>RideLink HQ</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css" />
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
 <style>
   :root {
     --ink-900: #0a0a0a;
@@ -308,10 +308,20 @@
     background: #050705;
     filter: saturate(0.8) contrast(1.05);
   }
-  .leaflet-container { background: #050705; font-family: inherit; }
-  /* glowing wireframe continents (world-atlas GeoJSON, see addWorldLandOutline) —
-     replaces a raster basemap entirely for the "holographic blue map" look */
-  .land-glow { filter: drop-shadow(0 0 4px rgba(63, 168, 255, 0.85)); }
+  .mapboxgl-canvas-container, .mapboxgl-map { background: #050705; font-family: inherit; }
+  .mapboxgl-popup-content {
+    background: rgba(8, 12, 8, 0.92);
+    border: 1px solid rgba(63, 168, 255, 0.5);
+    color: var(--text);
+    font-size: 11px; letter-spacing: 0.02em;
+    box-shadow: 0 0 12px rgba(63, 168, 255, 0.25);
+    padding: 7px 10px;
+  }
+  .mapboxgl-popup-tip { display: none; }
+  .mapboxgl-ctrl-group { background: rgba(8, 12, 8, 0.9); border: 1px solid rgba(47, 143, 255, 0.3); }
+  .mapboxgl-ctrl-group button { background: transparent; }
+  .mapboxgl-ctrl-icon { filter: invert(1) brightness(1.6); }
+  .mapboxgl-ctrl-attrib { display: none; }
 
   /* overlays — all pointer-events:none so the map stays draggable */
   .map-shell > .map-fx { position: absolute; inset: 0; pointer-events: none; z-index: 450; }
@@ -321,12 +331,6 @@
       linear-gradient(90deg, rgba(140, 255, 0, 0.06) 1px, transparent 1px);
     background-size: 46px 46px;
     mix-blend-mode: screen;
-  }
-  .map-dotgrid {
-    background-image: radial-gradient(rgba(63, 168, 255, 0.5) 1px, transparent 1.3px);
-    background-size: 13px 13px;
-    mix-blend-mode: screen;
-    opacity: 0.45;
   }
   .map-vignette {
     background: radial-gradient(ellipse at center, transparent 48%, rgba(0, 0, 0, 0.55) 100%);
@@ -402,22 +406,6 @@
   }
   .event-dot.faded, .ride-dot.faded, .crew-dot.faded { opacity: 0.35; }
 
-  /* glowing arc links between hubs (Leaflet SVG paths) */
-  path.arc { stroke: #3fa8ff; stroke-width: 1.1; fill: none; opacity: 0.5;
-    filter: drop-shadow(0 0 3px rgba(63,168,255,0.85)); stroke-dasharray: 5 9; animation: arcflow 1.1s linear infinite; }
-  @keyframes arcflow { to { stroke-dashoffset: -14; } }
-
-  .leaflet-tooltip {
-    background: rgba(8, 12, 8, 0.92);
-    border: 1px solid rgba(140, 255, 0, 0.5);
-    color: var(--lime);
-    font-family: ui-monospace, monospace;
-    font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; font-weight: 700;
-    box-shadow: 0 0 12px rgba(140, 255, 0, 0.25);
-  }
-  .leaflet-tooltip::before { display: none; }
-  .leaflet-control-zoom a { background: rgba(8,12,8,0.9); color: var(--lime); border-color: rgba(140,255,0,0.3); }
-
   /* live-feed ticker */
   .map-ticker {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 468;
@@ -480,7 +468,6 @@
       <div class="map-shell">
         <div id="worldMap"></div>
         <div class="map-fx map-grid"></div>
-        <div class="map-fx map-dotgrid"></div>
         <div class="map-fx map-scan"></div>
         <div class="map-fx map-scanlines"></div>
         <div class="map-fx map-vignette"></div>
@@ -528,7 +515,6 @@
 
   <script type="module">
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-    import { feature } from 'https://esm.sh/topojson-client@3';
 
     // Same public anon/publishable key already shipped inside the
     // RideLink mobile app and signups.html — safe to embed, since
@@ -538,6 +524,12 @@
     const SUPABASE_URL = 'https://pzlchlsioqetkaebynoo.supabase.co';
     const ANON_KEY = 'sb_publishable_jM9S9mIfIkSYYx5sJSXNDQ_-4TX8Hgh';
     const POLL_MS = 15000;
+    // Same public (`pk.`) Mapbox token already shipped inside the mobile
+    // app (src/lib/env.ts) — public-use tokens are safe to embed, same
+    // reasoning as the Supabase anon key above. Pulled in so this map uses
+    // RideLink's own real style (ridelink-nfs-style.json, served
+    // alongside this file), not a generic basemap.
+    const MAPBOX_TOKEN = 'pk.eyJ1Ijoic21pbmhhczg5IiwiYSI6ImNtcm8yc3N2dDA1emMyd3B6bGZ2bWN6NG0ifQ.mJ5k3jJFzmTgg8rvoKwOLg';
 
     const supabase = createClient(SUPABASE_URL, ANON_KEY);
 
@@ -930,140 +922,106 @@
     }
 
     // ---------- World map ----------
-    // Cities come from get_hq_user_geo() as plain strings ("Houston, TX",
-    // "Karachi, Pakistan"); geocode each to a lat/lng via OpenStreetMap's
-    // free Nominatim (no API key) and cache forever in localStorage, so
-    // steady-state refreshes make zero geocoding calls. City-level only —
-    // the RPC never returns a precise or live coordinate.
+    // Real Mapbox GL JS using RideLink's own in-app night style
+    // (ridelink-nfs-style.json, same file as src/lib/mapbox/ridelinkNfsStyle.json
+    // in the main app repo) — so this looks like the actual app map, not a
+    // generic basemap. Cities come from get_hq_user_geo() as plain strings
+    // ("Houston, TX", "Karachi, Pakistan"); geocode each to a lat/lng via
+    // OpenStreetMap's free Nominatim (no API key) and cache forever in
+    // localStorage, so steady-state refreshes make zero geocoding calls.
+    // City-level only — the RPC never returns a precise or live coordinate.
     const geoCache = JSON.parse(localStorage.getItem('hq_geocache_v1') || '{}');
     let worldMap = null;
-    let geoLayer = null;
-    let arcLayer = null;
-    let crewLayer = null;
-    let eventLayer = null;
-    let rideLayer = null;
+    let worldMapReady = false;
     let worldFitted = false;
-    let worldLandLoaded = false;
-
-    async function addWorldLandOutline() {
-      if (worldLandLoaded || !worldMap) return;
-      worldLandLoaded = true;
-      // Dedicated pane below Leaflet's default overlay/marker panes (400/600)
-      // so the land outline always sits under every marker/arc regardless of
-      // whether this fetch resolves before or after they're drawn.
-      worldMap.createPane('landPane');
-      worldMap.getPane('landPane').style.zIndex = 200;
-      try {
-        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json');
-        const topo = await res.json();
-        const geo = feature(topo, topo.objects.land);
-        L.geoJSON(geo, {
-          interactive: false,
-          pane: 'landPane',
-          style: {
-            className: 'land-glow',
-            color: '#3fa8ff',
-            weight: 1,
-            fillColor: '#0b2d4d',
-            fillOpacity: 0.3,
-          },
-        }).addTo(worldMap);
-      } catch (error) {
-        console.warn('[hq] world land outline unavailable:', error);
-      }
-    }
+    let geoMarkers = [];
+    let crewMarkers = [];
+    let eventMarkers = [];
+    let rideMarkers = [];
 
     function ensureWorldMap() {
-      if (worldMap || typeof L === 'undefined') return;
-      worldMap = L.map('worldMap', {
-        worldCopyJump: true,
+      if (worldMap || typeof mapboxgl === 'undefined') return;
+      mapboxgl.accessToken = MAPBOX_TOKEN;
+      worldMap = new mapboxgl.Map({
+        container: 'worldMap',
+        style: 'ridelink-nfs-style.json',
+        center: [5, 25],
+        zoom: 1.2,
         attributionControl: false,
-        zoomControl: true,
-        minZoom: 1,
-      }).setView([25, 5], 2);
-      // No raster basemap — a sci-fi "holographic world map" reference
-      // (glowing wireframe continents + dot texture on black) replaced
-      // the Esri Dark Gray tiles entirely. Land outline is real
-      // world-atlas geometry (same small topojson source used for other
-      // RideLink map work), not an image, so it zooms/pans natively with
-      // everything else drawn on this map.
-      addWorldLandOutline();
-      arcLayer = L.layerGroup().addTo(worldMap);
-      // Crews/events/group-rides plot at their own real stored
-      // coordinates (unlike riders, which only have a free-text city and
-      // need the Nominatim geocode below) — added under geoLayer so rider
-      // dots stay the dominant layer where they overlap.
-      crewLayer = L.layerGroup().addTo(worldMap);
-      eventLayer = L.layerGroup().addTo(worldMap);
-      rideLayer = L.layerGroup().addTo(worldMap);
-      geoLayer = L.layerGroup().addTo(worldMap);
-      setTimeout(() => worldMap && worldMap.invalidateSize(), 60);
-    }
-
-    function crewIcon(memberCount) {
-      const size = Math.max(14, Math.min(28, 10 + (memberCount || 0) * 2));
-      return L.divIcon({
-        className: '',
-        html: `<div class="crew-dot" style="width:${size}px;height:${size}px;"></div>`,
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2],
+        renderWorldCopies: true,
+      });
+      worldMap.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+      worldMap.on('load', () => {
+        worldMapReady = true;
+        worldMap.addSource('arcs', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        // Two stacked line layers (wide+blurred under thin+bright) fake a
+        // glow, since Mapbox GL line layers don't support CSS filters.
+        worldMap.addLayer({
+          id: 'arcs-glow',
+          type: 'line',
+          source: 'arcs',
+          paint: { 'line-color': '#3fa8ff', 'line-width': 5, 'line-blur': 4, 'line-opacity': 0.35 },
+        });
+        worldMap.addLayer({
+          id: 'arcs-line',
+          type: 'line',
+          source: 'arcs',
+          paint: { 'line-color': '#8fd4ff', 'line-width': 1.2, 'line-opacity': 0.8 },
+        });
+        setTimeout(() => worldMap && worldMap.resize(), 60);
       });
     }
 
-    function eventIcon(status) {
-      const faded = status === 'cancelled' ? ' faded' : '';
-      return L.divIcon({
-        className: '',
-        html: `<div class="event-dot${faded}" style="width:16px;height:16px;"></div>`,
-        iconSize: [16, 16],
-        iconAnchor: [8, 8],
-      });
+    // A small hover tooltip (Mapbox Popup) wired to a marker's DOM element —
+    // mirrors Leaflet's bindTooltip-on-hover behavior this map used before.
+    function attachTooltip(el, lngLat, html) {
+      const popup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offset: 14 });
+      el.addEventListener('mouseenter', () => popup.setLngLat(lngLat).setHTML(html).addTo(worldMap));
+      el.addEventListener('mouseleave', () => popup.remove());
     }
 
-    function rideIcon(status) {
-      const faded = status === 'ended' || status === 'cancelled' ? ' faded' : '';
-      return L.divIcon({
-        className: '',
-        html: `<div class="ride-dot${faded}"></div>`,
-        iconSize: [16, 15],
-        iconAnchor: [8, 15],
-      });
+    function clearMarkers(list) {
+      list.forEach((m) => m.remove());
+      list.length = 0;
     }
 
     function renderEntityMarkers(crews, events, groupRides) {
-      if (!worldMap) return;
-      crewLayer.clearLayers();
-      eventLayer.clearLayers();
-      rideLayer.clearLayers();
+      if (!worldMap || !worldMapReady) return;
+      clearMarkers(crewMarkers);
+      clearMarkers(eventMarkers);
+      clearMarkers(rideMarkers);
 
       (crews || []).forEach((c) => {
         if (c.latitude == null || c.longitude == null) return;
-        const marker = L.marker([c.latitude, c.longitude], { icon: crewIcon(c.member_count) });
-        marker.bindTooltip(
-          `Crew — ${escapeHtml(c.name)} · ${c.member_count} member${c.member_count === 1 ? '' : 's'}`,
-          { direction: 'top' },
-        );
-        crewLayer.addLayer(marker);
+        const size = Math.max(14, Math.min(28, 10 + (c.member_count || 0) * 2));
+        const el = document.createElement('div');
+        el.innerHTML = `<div class="crew-dot" style="width:${size}px;height:${size}px;"></div>`;
+        const marker = new mapboxgl.Marker({ element: el.firstElementChild }).setLngLat([c.longitude, c.latitude]).addTo(worldMap);
+        attachTooltip(marker.getElement(), [c.longitude, c.latitude],
+          `Crew — ${escapeHtml(c.name)} · ${c.member_count} member${c.member_count === 1 ? '' : 's'}`);
+        crewMarkers.push(marker);
       });
 
       (events || []).forEach((e) => {
         if (e.latitude == null || e.longitude == null) return;
-        const marker = L.marker([e.latitude, e.longitude], { icon: eventIcon(e.status) });
-        marker.bindTooltip(
-          `Event — ${escapeHtml(e.title)} · ${e.status} · ${e.going_count} going`,
-          { direction: 'top' },
-        );
-        eventLayer.addLayer(marker);
+        const faded = e.status === 'cancelled' ? ' faded' : '';
+        const el = document.createElement('div');
+        el.innerHTML = `<div class="event-dot${faded}" style="width:16px;height:16px;"></div>`;
+        const marker = new mapboxgl.Marker({ element: el.firstElementChild }).setLngLat([e.longitude, e.latitude]).addTo(worldMap);
+        attachTooltip(marker.getElement(), [e.longitude, e.latitude],
+          `Event — ${escapeHtml(e.title)} · ${e.status} · ${e.going_count} going`);
+        eventMarkers.push(marker);
       });
 
       (groupRides || []).forEach((g) => {
         if (g.latitude == null || g.longitude == null) return;
-        const marker = L.marker([g.latitude, g.longitude], { icon: rideIcon(g.status) });
-        marker.bindTooltip(
-          `Group Ride — ${escapeHtml(g.title)} · ${g.status} · ${g.member_count} rider${g.member_count === 1 ? '' : 's'}`,
-          { direction: 'top' },
-        );
-        rideLayer.addLayer(marker);
+        const faded = g.status === 'ended' || g.status === 'cancelled' ? ' faded' : '';
+        const el = document.createElement('div');
+        el.innerHTML = `<div class="ride-dot${faded}"></div>`;
+        const marker = new mapboxgl.Marker({ element: el.firstElementChild }).setLngLat([g.longitude, g.latitude]).addTo(worldMap);
+        attachTooltip(marker.getElement(), [g.longitude, g.latitude],
+          `Group Ride — ${escapeHtml(g.title)} · ${g.status} · ${g.member_count} rider${g.member_count === 1 ? '' : 's'}`);
+        rideMarkers.push(marker);
       });
     }
 
@@ -1085,16 +1043,6 @@
         /* ignore — this city just won't plot this round */
       }
       return null;
-    }
-
-    function dotIcon(count, active) {
-      const size = Math.max(14, Math.min(34, 11 + count * 2.2));
-      return L.divIcon({
-        className: '',
-        html: `<div class="geo-dot${active ? ' active' : ''}" style="width:${size}px;height:${size}px;"><i class="ring"></i>${count}</div>`,
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2],
-      });
     }
 
     // A curved, great-circle-ish arc between two [lat,lng] points: a
@@ -1119,7 +1067,7 @@
 
     async function renderWorldMap(rows, friendshipsByCity, assetCounts) {
       ensureWorldMap();
-      if (!worldMap) return;
+      if (!worldMap || !worldMapReady) return;
 
       const totalRiders = rows.reduce((sum, r) => sum + r.rider_count, 0);
       const ridingNow = rows.reduce((sum, r) => sum + r.active_now, 0);
@@ -1146,8 +1094,7 @@
         }
       }
 
-      geoLayer.clearLayers();
-      arcLayer.clearLayers();
+      clearMarkers(geoMarkers);
 
       const placed = rows
         .map((r) => ({ ...r, coord: geoCache[r.city] }))
@@ -1159,34 +1106,36 @@
       // doesn't jump to whichever market happens to be growing fastest
       // (e.g. Jakarta's surge outnumbering Houston's rider count).
       const hubRow = placed.find((r) => r.city && r.city.toLowerCase().includes('houston')) || placed[0];
+      const arcFeatures = [];
       if (placed.length > 1 && hubRow) {
         const hub = hubRow.coord;
         placed.filter((r) => r !== hubRow).forEach((r) => {
-          L.polyline(arcPoints(hub, r.coord), {
-            className: 'arc',
-            color: '#3fa8ff',
-            weight: 1.1,
-            opacity: 0.5,
-            interactive: false,
-          }).addTo(arcLayer);
+          arcFeatures.push({
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: arcPoints(hub, r.coord).map(([lat, lng]) => [lng, lat]) },
+          });
         });
       }
+      worldMap.getSource('arcs').setData({ type: 'FeatureCollection', features: arcFeatures });
 
       placed.forEach((r) => {
-        const marker = L.marker(r.coord, { icon: dotIcon(r.rider_count, r.active_now > 0) });
-        const activeStr = r.active_now > 0 ? ` · ${r.active_now} live` : '';
+        const size = Math.max(14, Math.min(34, 11 + r.rider_count * 2.2));
+        const active = r.active_now > 0;
+        const el = document.createElement('div');
+        el.innerHTML = `<div class="geo-dot${active ? ' active' : ''}" style="width:${size}px;height:${size}px;"><i class="ring"></i>${r.rider_count}</div>`;
+        const marker = new mapboxgl.Marker({ element: el.firstElementChild }).setLngLat([r.coord[1], r.coord[0]]).addTo(worldMap);
+        const activeStr = active ? ` · ${r.active_now} live` : '';
         const friendRow = friendshipsByCity?.get(r.city);
         const friendStr = friendRow?.friendships_7d ? ` · ${friendRow.friendships_7d} new friends (7d)` : '';
-        marker.bindTooltip(
-          `${escapeHtml(r.city)} — ${r.rider_count} rider${r.rider_count === 1 ? '' : 's'}${activeStr}${friendStr}`,
-          { direction: 'top' },
-        );
-        geoLayer.addLayer(marker);
+        attachTooltip(marker.getElement(), [r.coord[1], r.coord[0]],
+          `${escapeHtml(r.city)} — ${r.rider_count} rider${r.rider_count === 1 ? '' : 's'}${activeStr}${friendStr}`);
+        geoMarkers.push(marker);
       });
 
       if (!worldFitted && pts.length) {
         worldFitted = true;
-        worldMap.fitBounds(pts, { padding: [40, 40], maxZoom: 5 });
+        const bounds = pts.reduce((b, [lat, lng]) => b.extend([lng, lat]), new mapboxgl.LngLatBounds());
+        worldMap.fitBounds(bounds, { padding: 40, maxZoom: 5 });
       }
     }
 
@@ -1291,7 +1240,7 @@
       if (lastGrowthSeries.length) renderGrowthChart(lastGrowthSeries);
       if (lastTotalSeries.length) renderTotalChart(lastTotalSeries);
       if (lastDbHealthSeries.length) renderDbHealth(lastDbHealthSeries);
-      if (worldMap) worldMap.invalidateSize();
+      if (worldMap) worldMap.resize();
     });
 
     supabase.auth.onAuthStateChange((_event, session) => {
