@@ -368,7 +368,6 @@
 
   /* targeting reticle markers */
   .geo-dot {
-    position: relative;
     border-radius: 50%;
     border: 1.5px solid var(--lime);
     background: radial-gradient(circle, rgba(140,255,0,0.4) 0%, rgba(140,255,0,0.04) 72%);
@@ -1213,7 +1212,16 @@
         renderLiveRides(ridesRes.data || []);
         const growthAll = growthRes.data || [];
         renderGrowthChart(growthAll.slice(-30));
-        renderTotalChart(buildTotalSeries(growthAll, stats ? Number(stats.total_signups) : NaN));
+        // Chart starts at launch (Nov 2026), not get_hq_growth_series'
+        // own 180-day window — that window's earliest days are a handful
+        // of pre-launch dev/test accounts (as far back as July), which
+        // would otherwise read as the "first" riders on this chart. Those
+        // pre-launch accounts still count toward the running total (via
+        // buildTotalSeries' own baseline-from-total math below), just not
+        // as their own flat lead-in days.
+        const LAUNCH_DAY = '2026-11-01';
+        const sinceLaunch = growthAll.filter((d) => String(d.day).slice(0, 10) >= LAUNCH_DAY);
+        renderTotalChart(buildTotalSeries(sinceLaunch, stats ? Number(stats.total_signups) : NaN));
         renderDbHealth(dbHealthRes.data || []);
         const crews = crewsRes.data || [];
         const events = eventsRes.data || [];
