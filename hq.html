@@ -952,21 +952,6 @@
       worldMap.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
       worldMap.on('load', () => {
         worldMapReady = true;
-        worldMap.addSource('arcs', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-        // Two stacked line layers (wide+blurred under thin+bright) fake a
-        // glow, since Mapbox GL line layers don't support CSS filters.
-        worldMap.addLayer({
-          id: 'arcs-glow',
-          type: 'line',
-          source: 'arcs',
-          paint: { 'line-color': '#3fa8ff', 'line-width': 5, 'line-blur': 4, 'line-opacity': 0.35 },
-        });
-        worldMap.addLayer({
-          id: 'arcs-line',
-          type: 'line',
-          source: 'arcs',
-          paint: { 'line-color': '#8fd4ff', 'line-width': 1.2, 'line-opacity': 0.8 },
-        });
         setTimeout(() => worldMap && worldMap.resize(), 60);
       });
     }
@@ -1044,26 +1029,6 @@
       return null;
     }
 
-    // A curved, great-circle-ish arc between two [lat,lng] points: a
-    // quadratic bezier bulged perpendicular to the A→B line, for that
-    // "global comms map" look between the hub and every other node.
-    function arcPoints(a, b, bend = 0.22, steps = 48) {
-      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const dLat = b[0] - a[0];
-      const dLng = b[1] - a[1];
-      const ctrl = [mid[0] - dLng * bend, mid[1] + dLat * bend];
-      const out = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const u = 1 - t;
-        out.push([
-          u * u * a[0] + 2 * u * t * ctrl[0] + t * t * b[0],
-          u * u * a[1] + 2 * u * t * ctrl[1] + t * t * b[1],
-        ]);
-      }
-      return out;
-    }
-
     async function renderWorldMap(rows, friendshipsByCity, assetCounts) {
       ensureWorldMap();
       if (!worldMap || !worldMapReady) return;
@@ -1099,23 +1064,6 @@
         .map((r) => ({ ...r, coord: geoCache[r.city] }))
         .filter((r) => r.coord);
       const pts = placed.map((r) => r.coord);
-
-      // Network links: from RideLink's actual home base out to every other
-      // node — fixed to Houston, TX rather than "biggest city," so the hub
-      // doesn't jump to whichever market happens to be growing fastest
-      // (e.g. Jakarta's surge outnumbering Houston's rider count).
-      const hubRow = placed.find((r) => r.city && r.city.toLowerCase().includes('houston')) || placed[0];
-      const arcFeatures = [];
-      if (placed.length > 1 && hubRow) {
-        const hub = hubRow.coord;
-        placed.filter((r) => r !== hubRow).forEach((r) => {
-          arcFeatures.push({
-            type: 'Feature',
-            geometry: { type: 'LineString', coordinates: arcPoints(hub, r.coord).map(([lat, lng]) => [lng, lat]) },
-          });
-        });
-      }
-      worldMap.getSource('arcs').setData({ type: 'FeatureCollection', features: arcFeatures });
 
       placed.forEach((r) => {
         const size = Math.max(14, Math.min(34, 11 + r.rider_count * 2.2));
