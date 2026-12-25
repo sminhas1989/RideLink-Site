@@ -18,6 +18,20 @@
   #who { color: #2c7a00; font-size: 0.85em; margin-bottom: 0.4em; }
   #more { position: absolute; right: 3%; bottom: 6%; animation: bob 0.6s steps(2) infinite; }
   @keyframes bob { 50% { transform: translateY(-25%); } }
+  #reply { position: absolute; right: 9%; bottom: 7%; font: inherit; font-size: 0.8em; padding: 0.7em 0.9em; border: 0; border-radius: 4px; background: #14181d; color: #8cff00; cursor: pointer; }
+  #reply[hidden] { display: none; }
+  #chat { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); height: min(560px, 82vh); display: flex; flex-direction: column; gap: 12px; background: #f7f9f2; color: #14181d; border: 5px solid #14181d; outline: 4px solid #8cff00; border-radius: 14px; padding: 18px; z-index: 5; }
+  #chat[hidden] { display: none; }
+  #chat header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #2c7a00; }
+  #chat button { font: 11px Pixel, monospace; border: 0; border-radius: 6px; padding: 12px 14px; background: #14181d; color: #f5f6f8; cursor: pointer; }
+  #log { flex: 1; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; font: 16px/1.45 "Segoe UI", Arial, sans-serif; user-select: text; -webkit-user-select: text; }
+  #log p { max-width: 85%; padding: 9px 13px; border-radius: 12px; background: #dfe5ec; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log p.me { align-self: flex-end; background: #14181d; color: #f5f6f8; }
+  #log small { color: #4b545f; font-size: 14px; }
+  #chat form { display: flex; gap: 8px; }
+  #chat input { flex: 1; min-width: 0; font: 16px "Segoe UI", Arial, sans-serif; padding: 11px 12px; border: 3px solid #14181d; border-radius: 6px; background: #fff; color: #14181d; user-select: text; -webkit-user-select: text; }
+  #chat form button { background: #8cff00; color: #05070a; }
+  #chat button:disabled { opacity: 0.5; }
   #pad { display: none; }
   body:not(.in) #stage, body:not(.in) #pad { display: none; }
   body.in #login { display: none; }
@@ -50,8 +64,13 @@
 <div id="stage">
   <canvas id="game"></canvas>
   <div id="hud"></div>
-  <div id="box" hidden role="status" aria-live="polite"><div id="who"></div><div id="text"></div><div id="more">&#9660;</div></div>
+  <div id="box" hidden role="status" aria-live="polite"><div id="who"></div><div id="text"></div><button id="reply" type="button" hidden>REPLY</button><div id="more">&#9660;</div></div>
 </div>
+<section id="chat" hidden aria-label="Chat">
+  <header><span id="chatWho"></span><button id="chatClose" type="button">CLOSE</button></header>
+  <div id="log" aria-live="polite"></div>
+  <form id="chatForm"><input id="chatText" maxlength="1000" autocomplete="off" placeholder="Write a message" aria-label="Message" required /><button id="chatSend">SEND</button></form>
+</section>
 <div id="pad">
   <button data-d="up" aria-label="Up" style="left:84px;bottom:164px">&#9650;</button>
   <button data-d="left" aria-label="Left" style="left:16px;bottom:96px">&#9664;</button>
@@ -60,7 +79,7 @@
   <button id="a" aria-label="Talk" style="right:28px;bottom:84px">A</button>
 </div>
 <script>
-function openOffice(DATA) {
+function openOffice(DATA, chatApi) {
 const T = 16, VIEW_W = 17, VIEW_H = 12, MAP_W = 27, MAP_H = 18;
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
@@ -123,12 +142,41 @@ const agents = [
   { id: 'mobile-dev', x: 4, y: 4, look: robot('mob', '#2f8fff', '#1d5fae') }, { id: 'backend-dev', x: 10, y: 4, look: robot('back', '#b06bff', '#7440b0') },
   { id: 'qa-tester', x: 16, y: 4, look: robot('qa', '#ffb020', '#b87a08') }, { id: 'code-reviewer', x: 4, y: 9, look: robot('rev', '#ff5a5a', '#b23434') },
   { id: 'marketing', x: 10, y: 9, look: robot('mkt', '#ff6fc0', '#b83f84') }, { id: 'operations', x: 23, y: 4, look: robot('ops', '#5fc400', '#3d8000') },
-].map((a) => ({ ...a, dir: 'down', seen: false }));
+].map((a, i) => ({ ...a, home: [a.x, a.y], fx: a.x, fy: a.y, t: 1, step: 0, path: [], stuck: 0, wait: 3000 + i * 2300, dir: 'down', seen: false }));
 const isWall = (x, y) => x <= 0 || y <= 1 || x >= MAP_W - 1 || y >= MAP_H - 1 || (x === 20 && y !== 7 && y !== 8 && y !== 13 && y !== 14);
 const at = {};
 objects.forEach((o) => { for (let i = 0; i < o.w; i++) at[`${o.x + i},${o.y}`] = { agent: o.agent, thing: o.thing }; });
-agents.forEach((a) => { at[`${a.x},${a.y}`] = { agent: a.id }; });
 const blocked = (x, y) => isWall(x, y) || Boolean(at[`${x},${y}`]);
+const agentAt = (x, y) => agents.find((a) => a.x === x && a.y === y);
+const isHome = (a) => a.x === a.home[0] && a.y === a.home[1];
+// Places worth a walk: coffee, both boards, the couch, the bike, the servers, and the open floor.
+const SPOTS = [[17, 3], [5, 2], [11, 2], [15, 15], [23, 13], [21, 3], [7, 7], [13, 7], [18, 8], [8, 12], [12, 15], [22, 8], [2, 12], [18, 12]];
+function route(from, to) {
+  const key = (x, y) => `${x},${y}`, came = new Map([[key(...from), null]]), queue = [from];
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    if (x === to[0] && y === to[1]) { const path = []; for (let k = [x, y]; came.get(key(...k)); k = came.get(key(...k))) path.unshift(k); return path; }
+    for (const [dx, dy] of Object.values(DIRS)) { const nx = x + dx, ny = y + dy; if (!blocked(nx, ny) && !came.has(key(nx, ny))) { came.set(key(nx, ny), [x, y]); queue.push([nx, ny]); } }
+  }
+  return [];
+}
+function wander(a, dt) {
+  if (a.t < 1) { a.t = Math.min(1, a.t + dt / 330); if (a.t === 1) { a.fx = a.x; a.fy = a.y; } return; }
+  if (talk?.agent === a.id || chatWith === a.id) return;
+  if (!a.path.length) {
+    a.wait -= dt;
+    if (a.wait > 0) return;
+    // Mostly work at the desk, with short trips.
+    a.path = route([a.x, a.y], isHome(a) ? SPOTS[Math.floor(Math.random() * SPOTS.length)] : a.home);
+    a.wait = isHome(a) ? 2500 + Math.random() * 4500 : 9000 + Math.random() * 16000;
+    return;
+  }
+  const [nx, ny] = a.path[0];
+  a.dir = nx > a.x ? 'right' : nx < a.x ? 'left' : ny > a.y ? 'down' : 'up';
+  if (agentAt(nx, ny) || (me.x === nx && me.y === ny)) { a.stuck += dt; if (a.stuck > 1200) { a.stuck = 0; a.path = []; a.wait = 700 + Math.random() * 1500; } return; }
+  a.stuck = 0; a.path.shift(); a.x = nx; a.y = ny; a.t = 0; a.step ^= 1;
+  if (!a.path.length && nx === a.home[0] && ny === a.home[1]) a.dir = 'down';
+}
 
 const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
 const draw = {
@@ -191,13 +239,14 @@ function floor(cx, cy) {
 // ---------- Playing ----------
 const me = { x: 10, y: 14, fx: 10, fy: 14, dir: 'up', t: 1, step: 0 };
 const held = [];
-let talk = null, last = 0, muted = false, audio = null;
+let talk = null, chatWith = null, last = 0, muted = false, audio = null;
 function beep(f, d = 0.04) {
   if (muted) return;
   try { audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = 0.025; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + d); } catch { /* sound is optional */ }
 }
 const box = document.getElementById('box'), whoEl = document.getElementById('who'), textEl = document.getElementById('text'), moreEl = document.getElementById('more');
-function say(who, lines) { talk = { who, lines, i: 0, n: 0, clock: 0 }; whoEl.textContent = who; textEl.textContent = ''; box.hidden = false; }
+const replyEl = document.getElementById('reply');
+function say(who, lines, agent = null) { talk = { who, lines, agent, i: 0, n: 0, clock: 0 }; replyEl.hidden = !agent; whoEl.textContent = who; textEl.textContent = ''; box.hidden = false; }
 function action() {
   if (talk) {
     const line = talk.lines[talk.i];
@@ -208,12 +257,15 @@ function action() {
   }
   if (me.t < 1) return;
   const [dx, dy] = DIRS[me.dir];
+  const greet = (a) => { a.seen = true; a.path = []; if (a.t === 1) a.dir = me.y < a.y ? 'up' : me.y > a.y ? 'down' : me.x < a.x ? 'left' : 'right'; beep(660); say(DATA.agents[a.id].name, unread.has(a.id) ? ['I wrote you back, boss. Hit REPLY to read it.', ...DATA.agents[a.id].lines] : DATA.agents[a.id].lines, a.id); };
+  const beside = agentAt(me.x + dx, me.y + dy);
+  if (beside) { greet(beside); return; }
   let hit = at[`${me.x + dx},${me.y + dy}`];
   // Things on the back wall are one row further up.
   if (!hit && me.dir === 'up' && me.y === 2) hit = at[`${me.x},1`];
   if (!hit) return;
   beep(660);
-  if (hit.agent) { const a = agents.find((x) => x.id === hit.agent), d = DATA.agents[hit.agent]; a.seen = true; a.dir = me.y < a.y ? 'up' : me.y > a.y ? 'down' : me.x < a.x ? 'left' : 'right'; say(d.name, d.lines); }
+  if (hit.agent) { const a = agents.find((x) => x.id === hit.agent); if (isHome(a)) greet(a); else say('EMPTY CHAIR', [`${DATA.agents[a.id].name} is stretching their legs. Look around the office.`]); }
   else { const [title, ...lines] = DATA.things[hit.thing]; say(title, lines); }
 }
 const KEYS = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right' };
@@ -221,19 +273,58 @@ let run = false;
 const press = (d) => { if (!held.includes(d)) held.unshift(d); };
 const release = (d) => { const i = held.indexOf(d); if (i >= 0) held.splice(i, 1); };
 addEventListener('keydown', (e) => {
+  if (chatWith) { if (e.key === 'Escape') closeChat(); return; }
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   run = e.shiftKey;
   if (KEYS[k]) { press(KEYS[k]); e.preventDefault(); }
   else if (['Enter', ' ', 'z'].includes(k)) { if (!e.repeat) action(); e.preventDefault(); }
+  else if (k === 'r' && talk?.agent) { openChat(talk.agent); e.preventDefault(); }
   else if (k === 'm') muted = !muted;
 });
 addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; run = e.shiftKey; if (KEYS[k]) release(KEYS[k]); });
 addEventListener('blur', () => { held.length = 0; });
 document.querySelectorAll('#pad [data-d]').forEach((b) => { b.addEventListener('pointerdown', () => press(b.dataset.d)); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => release(b.dataset.d))); });
 document.getElementById('a').addEventListener('pointerdown', action);
-document.getElementById('stage').addEventListener('pointerdown', () => { if (talk) action(); });
+document.getElementById('stage').addEventListener('pointerdown', (e) => { if (talk && e.target !== replyEl) action(); });
+
+// ---------- Chat ----------
+const chatEl = document.getElementById('chat'), logEl = document.getElementById('log'), inputEl = document.getElementById('chatText'), sendEl = document.getElementById('chatSend');
+const unread = new Set();
+let messages = [];
+const seenIds = JSON.parse(localStorage.getItem('office_seen') || '{}');
+const newest = (id) => messages.filter((m) => m.agent === id && m.author === 'agent').at(-1)?.id || 0;
+async function refreshChat() {
+  if (!chatApi) return;
+  try { messages = await chatApi.load(); } catch { return; }
+  agents.forEach((a) => { if (newest(a.id) > (seenIds[a.id] || 0) && chatWith !== a.id) { if (!unread.has(a.id)) a.seen = false; unread.add(a.id); } });
+  if (chatWith) showLog();
+}
+function showLog(note) {
+  const thread = messages.filter((m) => m.agent === chatWith);
+  logEl.replaceChildren(...thread.map((m) => { const p = document.createElement('p'); p.textContent = m.body; if (m.author === 'owner') p.className = 'me'; return p; }));
+  const waiting = thread.at(-1)?.author === 'owner';
+  const small = document.createElement('small');
+  small.textContent = note || (!chatApi ? 'Chat works at ride-link.app/office, not in this offline copy.' : waiting ? 'Sent. They answer when you check the office in Claude Code.' : thread.length ? '' : 'Answer their question or ask for something.');
+  if (small.textContent) logEl.append(small);
+  logEl.scrollTop = logEl.scrollHeight;
+  if (newest(chatWith)) { seenIds[chatWith] = newest(chatWith); localStorage.setItem('office_seen', JSON.stringify(seenIds)); }
+  unread.delete(chatWith);
+}
+function openChat(id) { talk = null; box.hidden = true; held.length = 0; chatWith = id; document.getElementById('chatWho').textContent = DATA.agents[id].name; chatEl.hidden = false; inputEl.disabled = sendEl.disabled = !chatApi; showLog(); inputEl.focus(); refreshChat(); }
+function closeChat() { chatWith = null; chatEl.hidden = true; inputEl.blur(); }
+replyEl.addEventListener('click', () => { if (talk?.agent) openChat(talk.agent); });
+document.getElementById('chatClose').addEventListener('click', closeChat);
+document.getElementById('chatForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = inputEl.value.trim(), to = chatWith;
+  if (!body || !chatApi) return;
+  sendEl.disabled = true;
+  try { await chatApi.send(to, body); inputEl.value = ''; await refreshChat(); } catch { showLog('That did not send. Please try again.'); } finally { sendEl.disabled = false; inputEl.focus(); }
+});
+refreshChat(); setInterval(refreshChat, 30000);
 
 function update(dt) {
+  agents.forEach((a) => wander(a, dt));
   if (talk) {
     const line = talk.lines[talk.i];
     talk.clock += dt;
@@ -243,10 +334,10 @@ function update(dt) {
     moreEl.style.visibility = talk.n >= line.length ? 'visible' : 'hidden';
   }
   if (me.t < 1) { me.t = Math.min(1, me.t + dt / (run ? 105 : 185)); if (me.t < 1) return; me.fx = me.x; me.fy = me.y; }
-  if (talk || !held.length) return;
+  if (talk || chatWith || !held.length) return;
   me.dir = held[0];
   const [dx, dy] = DIRS[me.dir];
-  if (blocked(me.x + dx, me.y + dy)) return;
+  if (blocked(me.x + dx, me.y + dy) || agentAt(me.x + dx, me.y + dy)) return;
   me.x += dx; me.y += dy; me.t = 0; me.step ^= 1;
 }
 function render(t) {
@@ -256,11 +347,11 @@ function render(t) {
   floor(cx, cy);
   const items = objects.map((o) => ({ base: o.y * T + (o.y <= 1 ? 0 : 14), go: () => draw[o.k](o, o.x * T - cx, o.y * T - cy, t) }));
   const person = (look, x, y, dir, frame) => { R('rgba(0,0,0,.28)', x + 3 - cx, y + 13 - cy, 10, 3); ctx.drawImage(sprite(look, dir, frame), Math.round(x - cx), Math.round(y - 7 - cy)); };
-  agents.forEach((a, i) => items.push({ base: a.y * T + 14, go: () => {
-    const bob = Math.sin(t / 420 + i * 1.7) > 0.6 ? 1 : 0;
-    person(a.look, a.x * T, a.y * T - bob, a.dir, 0);
-    if (DATA.agents[a.id].alert && !a.seen) { const h = Math.floor(t / 300) % 2; R('#14181d', a.x * T + 4 - cx, a.y * T - 20 - h - cy, 8, 11); R('#ffe14d', a.x * T + 5 - cx, a.y * T - 19 - h - cy, 6, 9); R('#14181d', a.x * T + 7 - cx, a.y * T - 18 - h - cy, 2, 4); R('#14181d', a.x * T + 7 - cx, a.y * T - 13 - h - cy, 2, 2); }
-  } }));
+  agents.forEach((a, i) => { const ax = (a.fx + (a.x - a.fx) * a.t) * T, ay = (a.fy + (a.y - a.fy) * a.t) * T; items.push({ base: ay + 14, go: () => {
+    const bob = a.t === 1 && Math.sin(t / 420 + i * 1.7) > 0.6 ? 1 : 0;
+    person(a.look, ax, ay - bob, a.dir, a.t > 0.15 && a.t < 0.85 ? 1 + a.step : 0);
+    if ((DATA.agents[a.id].alert || unread.has(a.id)) && !a.seen) { const h = Math.floor(t / 300) % 2, bx = ax - cx, by = ay - h - cy; R('#14181d', bx + 4, by - 20, 8, 11); R(unread.has(a.id) ? '#8cff00' : '#ffe14d', bx + 5, by - 19, 6, 9); R('#14181d', bx + 7, by - 18, 2, 4); R('#14181d', bx + 7, by - 13, 2, 2); }
+  } }); });
   items.push({ base: py + 14.5, go: () => person(ME, px, py, me.dir, me.t < 1 && me.t > 0.15 && me.t < 0.85 ? 1 + me.step : 0) });
   items.sort((a, b) => a.base - b.base).forEach((i) => i.go());
 }
@@ -273,8 +364,8 @@ function fit() {
 }
 document.getElementById('hud').innerHTML = `<b>RIDELINK HQ</b> ${DATA.riders.toLocaleString()} riders, ${DATA.updated}`;
 addEventListener('resize', fit); fit();
-window.__office = { me, agents, objects, blocked, at, MAP_W, MAP_H, talking: () => Boolean(talk) };
-say('RIDELINK HQ', ['Welcome in, boss! Walk with the arrow keys. Hold Shift to run.', 'Press Enter to talk or look at things. Go see anyone with a "!" first.']);
+window.__office = { me, agents, SPOTS, route, isHome, objects, blocked, at, MAP_W, MAP_H, talking: () => Boolean(talk) };
+say('RIDELINK HQ', ['Welcome in, boss! Walk with the arrow keys. Hold Shift to run.', 'Press Enter to talk, then R to reply. Go see anyone with a "!" first.']);
 (function loop(t) { const dt = Math.min(50, t - last); last = t; update(dt); render(t); requestAnimationFrame(loop); })(0);
 }
 </script>
@@ -282,7 +373,7 @@ say('RIDELINK HQ', ['Welcome in, boss! Walk with the arrow keys. Hold Shift to r
 // On ride-link.app the content comes from get_hq_office(), which only
 // answers the owner's account. This page's code is public; the content is
 // not. Opened as a local file, it reads office-data.js instead.
-const enter = (data) => { document.body.classList.add('in'); openOffice(data); };
+const enter = (data, chatApi) => { document.body.classList.add('in'); openOffice(data, chatApi); };
 
 if (location.protocol === 'file:') {
   const script = document.createElement('script');
@@ -302,7 +393,11 @@ if (location.protocol === 'file:') {
     const { data, error } = await supabase.rpc('get_hq_office');
     if (error) return showLogin('Could not load the office. Please try again.');
     if (!data) { await supabase.auth.signOut(); return showLogin('This account can\'t enter the office.'); }
-    enter(data);
+    const call = async (name, args) => { const { data: rows, error: problem } = await supabase.rpc(name, args); if (problem) throw problem; return rows; };
+    enter(data, {
+      load: () => call('get_hq_office_messages'),
+      send: (agent, body) => call('send_hq_office_message', { target_agent: agent, message_body: body }),
+    });
   };
 
   form.addEventListener('submit', async (event) => {
