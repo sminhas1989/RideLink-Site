@@ -49,19 +49,19 @@ function archShape(w, h) {
   s.closePath();
   return s;
 }
-const stainedGlass = (seed) => drawn(512, 1408, (g, w, h) => {
+const stainedGlass = (seed, red) => drawn(512, 1408, (g, w, h) => {
   const next = random(seed), cell = 64;
   const sky = g.createLinearGradient(0, 0, 0, h);
-  [[0, '#12306e'], [0.4, '#2f6fc4'], [0.62, '#8fc4f2'], [1, '#1b3f86']].forEach(([a, c]) => sky.addColorStop(a, c));
+  (red ? [[0, '#3a0508'], [0.4, '#b01420'], [0.62, '#ff5a48'], [1, '#6a0a12']] : [[0, '#16264e'], [0.4, '#3a639e'], [0.62, '#a4c4e6'], [1, '#22396a']]).forEach(([a, c]) => sky.addColorStop(a, c));
   g.fillStyle = sky; g.fillRect(0, 0, w, h);
   for (let y = -1; y < h / (cell * 0.9) + 1; y++) for (let x = -1; x < w / cell + 1; x++) {
     const cx = x * cell + (y % 2 ? cell / 2 : 0), cy = y * cell * 0.9, edge = cx < 70 || cx > w - 80, roll = next();
-    g.fillStyle = edge ? (roll < 0.5 ? 'rgba(200,16,32,.85)' : 'rgba(240,150,40,.7)') : roll < 0.1 ? 'rgba(210,24,40,.65)' : `rgba(${roll < 0.5 ? '8,20,70' : '190,225,255'},${next() * 0.4})`;
+    g.fillStyle = `rgba(${red ? (roll < 0.6 ? '30,0,4' : '255,150,120') : roll < 0.6 ? '6,12,34' : '200,225,255'},${next() * (edge ? 0.75 : 0.42)})`;
     g.beginPath(); g.moveTo(cx, cy - cell * 0.9); g.lineTo(cx + cell / 2, cy); g.lineTo(cx, cy + cell * 0.9); g.lineTo(cx - cell / 2, cy); g.fill();
     g.strokeStyle = '#05060a'; g.lineWidth = 5; g.stroke();
   }
   // Moon behind the glass, then the stone bars
-  const m = g.createRadialGradient(256, 560, 30, 256, 560, 260); m.addColorStop(0, 'rgba(240,248,255,.95)'); m.addColorStop(0.3, 'rgba(190,222,255,.5)'); m.addColorStop(1, 'rgba(150,200,255,0)');
+  const m = g.createRadialGradient(256, 560, 30, 256, 560, 260); red ? [[0, 'rgba(255,214,190,.95)'], [0.3, 'rgba(255,110,84,.5)'], [1, 'rgba(255,60,50,0)']].forEach(([q, c]) => m.addColorStop(q, c)) : [[0, 'rgba(240,248,255,.95)'], [0.3, 'rgba(190,222,255,.5)'], [1, 'rgba(150,200,255,0)']].forEach(([q, c]) => m.addColorStop(q, c));
   g.fillStyle = m; g.fillRect(0, 280, w, 560);
   g.strokeStyle = '#07080c'; g.lineWidth = 26; g.beginPath(); g.moveTo(256, 420); g.lineTo(256, h); g.stroke();
   g.lineWidth = 16; for (const y of [700, 1000, 1290]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
@@ -71,7 +71,7 @@ const stainedGlass = (seed) => drawn(512, 1408, (g, w, h) => {
 const roseGlass = () => drawn(1024, 1024, (g, w) => {
   g.translate(w / 2, w / 2); g.fillStyle = '#05060a'; g.beginPath(); g.arc(0, 0, 512, 0, 7); g.fill();
   const petal = (r1, r2, n, half, colors) => { for (let i = 0; i < n; i++) { g.save(); g.rotate((i / n) * Math.PI * 2); g.fillStyle = colors[i % colors.length]; g.beginPath(); g.moveTo(0, -r1); g.quadraticCurveTo(half * 1.5, -(r1 + r2) / 2, 0, -r2); g.quadraticCurveTo(-half * 1.5, -(r1 + r2) / 2, 0, -r1); g.fill(); g.restore(); } };
-  petal(330, 490, 24, 50, ['#d11a2c', '#2b6bd0', '#f09a30']); petal(130, 335, 12, 70, ['#5aa6f2', '#b0142a']);
+  petal(330, 490, 24, 50, ['#e0202e', '#8a0f1a', '#ff5a40']); petal(130, 335, 12, 70, ['#ff4a3c', '#a01020']);
   g.fillStyle = '#e8f4ff'; g.beginPath(); g.arc(0, 0, 104, 0, 7); g.fill(); g.fillStyle = '#c8142a'; g.beginPath(); g.moveTo(20, -88); g.lineTo(-46, 12); g.lineTo(-6, 12); g.lineTo(-22, 88); g.lineTo(46, -16); g.lineTo(6, -16); g.fill();
   g.setTransform(1, 0, 0, 1, 0, 0);
 });
@@ -96,13 +96,13 @@ export function buildHall(scene, { B, HEIGHT, ticks }) {
   // Windows, with moonlight falling through them
   const beamMap = drawn(64, 256, (g, w, h) => { const d = g.createLinearGradient(0, 0, 0, h); d.addColorStop(0, 'rgba(150,195,255,0)'); d.addColorStop(0.22, 'rgba(150,195,255,.9)'); d.addColorStop(1, 'rgba(150,195,255,0)'); g.fillStyle = d; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-in'; const a = g.createLinearGradient(0, 0, w, 0); a.addColorStop(0, 'rgba(0,0,0,0)'); a.addColorStop(0.3, '#000'); a.addColorStop(0.7, '#000'); a.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = a; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; });
   const haze = new THREE.MeshBasicMaterial({ map: beamMap, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-  const glassMaps = [stainedGlass(11), stainedGlass(29)];
-  let made = 0;
+  const redHaze = haze.clone(); redHaze.color.set(0xff5a4a); redHaze.opacity = 0.13;
+  const cold = stainedGlass(11, false), crimson = stainedGlass(29, true);
   const windowAt = (x, z, ry, w, y, h) => {
     const group = new THREE.Group(); group.position.set(x, y, z); group.rotation.y = ry; scene.add(group);
     const shape = archShape(w, h), geometry = new THREE.ShapeGeometry(shape, 14), p = geometry.attributes.position, uv = geometry.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h);
-    const material = new THREE.MeshBasicMaterial({ map: glassMaps[made++ % 2], fog: false }); material.color.setScalar(1.5);
+    const material = new THREE.MeshBasicMaterial({ map: ry ? cold : crimson, fog: false }); material.color.setScalar(1.5);
     add(group, geometry, material, 0, 0, 0.03, false);
     const ring = archShape(w + 0.42, h + 0.4), hole = new THREE.Path(); hole.setFromPoints(archShape(w, h).getPoints(14).map((v) => v.add(new THREE.Vector2(0, 0.14)))); ring.holes.push(hole);
     add(group, new THREE.ExtrudeGeometry(ring, { depth: 0.16, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.04, bevelSegments: 2 }), trim, 0, -0.14, 0, false);
@@ -110,7 +110,7 @@ export function buildHall(scene, { B, HEIGHT, ticks }) {
       const shaft = new THREE.BufferGeometry();
       shaft.setAttribute('position', new THREE.Float32BufferAttribute([-w / 2, h * 0.92, 0.2, w / 2, h * 0.92, 0.2, -w * 0.7 + spread, -y, reach, w * 0.9 + spread, -y, reach], 3));
       shaft.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2)); shaft.setIndex([0, 2, 1, 1, 2, 3]);
-      const m = new THREE.Mesh(shaft, haze); m.renderOrder = 3; group.add(m);
+      const m = new THREE.Mesh(shaft, ry ? haze : redHaze); m.renderOrder = 3; group.add(m);
     }
   };
   windowAt(7.5, B.z1, 0, 1.45, 0.75, 4.9); windowAt(13.6, B.z1, 0, 1.6, 0.75, 4.9); windowAt(15.9, B.z1, 0, 1.6, 0.75, 4.9);
@@ -177,7 +177,7 @@ export function buildHall(scene, { B, HEIGHT, ticks }) {
   const next = random(5), dust = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 660 }, (_, i) => (i % 3 === 0 ? B.x1 + next() * wide : i % 3 === 1 ? next() * 5 : B.z1 + next() * deep)), 3));
   const motes = new THREE.Points(dust, new THREE.PointsMaterial({ color: 0xb9d4ff, size: 0.022, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(motes);
   ticks.push((t) => { motes.position.set(Math.sin(t * 0.11) * 0.4, Math.sin(t * 0.17) * 0.25, Math.cos(t * 0.09) * 0.4); });
-  return { floor, mirror };
+  return { floor, mirror, banners };
 }
 
 const GRADE = {
@@ -195,12 +195,12 @@ const GRADE = {
 };
 
 export function filmNight(renderer, scene, camera, hall, touch) {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.2;
   const moon = new THREE.DirectionalLight(0x9cc2ff, 2.6);
   moon.position.set(3, 13, -7); moon.target.position.set(12, 0, 9); moon.castShadow = true; moon.shadow.mapSize.setScalar(touch ? 1536 : 2560);
   Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 45 }); moon.shadow.normalBias = 0.035; moon.shadow.bias = -0.0004;
   // Soft light from the camera, so faces and the back print stay readable
-  const fill = new THREE.PointLight(0xc9d6ff, 11, 9, 1.4);
+  const fill = new THREE.PointLight(0xc9d6ff, 6, 9, 1.2);
   scene.add(moon, moon.target, fill);
 
   // Surfaces reflect the hall itself
@@ -208,11 +208,11 @@ export function filmNight(renderer, scene, camera, hall, touch) {
   scene.position.set(-10.5, -2.2, -9.5);
   const maker = new THREE.PMREMGenerator(renderer);
   const surroundings = maker.fromScene(scene, 0.02, 0.1, 60).texture;
-  scene.position.set(0, 0, 0); scene.environment = surroundings; scene.environmentIntensity = 1.1; maker.dispose();
+  scene.position.set(0, 0, 0); scene.environment = surroundings; scene.environmentIntensity = 1.5; maker.dispose();
   hall.mirror.visible = true;
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 }));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.65, 0.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.4, 0.6, 0.6);
   [new RenderPass(scene, camera), bloom, new ShaderPass(GRADE), new OutputPass()].forEach((pass) => composer.addPass(pass));
   return {
     resize(ratio) { composer.setPixelRatio(ratio); composer.setSize(innerWidth, innerHeight); },

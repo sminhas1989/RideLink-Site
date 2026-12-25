@@ -5,6 +5,8 @@ import { makeRobot } from './people.js';
 import { makeRider } from './rider.js';
 import { NIGHT } from './kit.js';
 import { filmNight } from './night.js';
+import { makeHunter } from './hunter.js';
+import { CREW } from './crew.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = { 'mobile-dev': 0x2f8fff, 'backend-dev': 0xb06bff, 'qa-tester': 0xffb020, 'code-reviewer': 0xff5a5a, marketing: 0xff6fc0, operations: 0x5fc400 };
@@ -33,11 +35,11 @@ export function openOffice(DATA, chatApi) {
   }
 
   const world = buildWorld(scene);
-  const rider = makeRider();
+  const rider = NIGHT ? makeHunter() : makeRider();
   scene.add(rider.group);
   const me = { x: 11, z: 15.2, angle: Math.PI, speed: 0 };
   const agents = Object.keys(COLORS).filter((id) => DATA.agents[id]).map((id) => {
-    const [x, z] = DESKS[id], model = makeRobot(COLORS[id]);
+    const [x, z] = DESKS[id], model = NIGHT ? CREW[id]() : makeRobot(COLORS[id]);
     model.group.position.set(x, 0, z - 0.95);
     scene.add(model.group);
     const tag = document.createElement('div');
@@ -219,7 +221,7 @@ export function openOffice(DATA, chatApi) {
       const a = talk.agent, dx = me.x - a.x, dz = me.z - a.z, d = Math.hypot(dx, dz) || 1, narrow = camera.aspect < 0.8;
       const side = narrow ? 0.45 : 0.75, back = narrow ? 0.1 : -0.2;
       wantEye.set(me.x + (dx / d) * back + (dz / d) * side, 1.72, me.z + (dz / d) * back - (dx / d) * side);
-      wantLook.set(a.x + dx * 0.16, narrow ? 1.0 : 1.12, a.z + dz * 0.16);
+      wantLook.set(a.x + dx * 0.16, (a.model.focus || 1.24) - (narrow ? 0.24 : 0.12), a.z + dz * 0.16);
     } else {
       const flat = Math.cos(orbit.pitch), sx = Math.sin(orbit.yaw) * flat, sz = Math.cos(orbit.yaw) * flat, tall = 1.32;
       // Stop at the walls, except the south one, which is see-through from outside.
@@ -241,7 +243,7 @@ export function openOffice(DATA, chatApi) {
     const narrow = innerWidth < 700, placed = [];
     [...agents].sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).forEach((a) => {
       const d = DATA.agents[a.id], far = Math.hypot(a.x - me.x, a.z - me.z);
-      spot.set(a.x, 1.98, a.z).project(camera);
+      spot.set(a.x, a.model.height || 1.98, a.z).project(camera);
       const hide = Boolean(talk) || Boolean(chatWith) || spot.z > 1 || Math.abs(spot.x) > 1.05 || Math.abs(spot.y) > 1.05 || far > 15;
       a.tag.style.display = hide ? 'none' : '';
       if (hide) return;
@@ -285,6 +287,8 @@ export function openOffice(DATA, chatApi) {
     rider.animate(dt, me.speed, t);
     agents.forEach((a) => {
       const dx = me.x - a.x, dz = me.z - a.z, close = Math.hypot(dx, dz) < 4.2;
+      // Step aside when the camera would be inside them
+      a.model.group.visible = Boolean(talk) || Math.hypot(eye.x - a.x, eye.z - a.z) > (NIGHT ? 1.5 : 0.8);
       a.model.animate(dt, t, { talking: talk?.agent === a && talk.n < talk.lines[talk.i].length, playerAngle: close ? Math.max(-1, Math.min(1, Math.atan2(dx, dz))) : null });
     });
     if (talk) {

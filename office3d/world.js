@@ -1,7 +1,8 @@
 // The office: one unit is one metre, x runs east and z runs south.
 import * as THREE from 'three';
-import { LIME, NIGHT, add, box, drawn, glow, shiny, toon } from './kit.js';
+import { LIME, NIGHT, add, box, drawn, glow, toon } from './kit.js';
 import { buildHall } from './night.js';
+import { settle } from './forge.js';
 import { makeBike } from './people.js';
 
 export const BOUNDS = { x1: 1, x2: 26, z1: 1.5, z2: 17 };
@@ -128,11 +129,13 @@ export function buildWorld(scene) {
       const sign = drawn(256, 96, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#23272f'; g.font = '700 40px sans-serif'; g.textAlign = 'center'; g.fillText('RESERVED', w / 2, 62); });
       const card = add(desk, new THREE.PlaneGeometry(0.4, 0.15), toon(0xffffff, { map: sign, side: THREE.DoubleSide }), 0.5, 0.87, 0.3); card.rotation.x = -0.25;
     }
-    // Chair
-    const chair = new THREE.Group(); chair.position.set(0, 0, -1); desk.add(chair);
-    box(chair, 0.5, 0.09, 0.48, black, 0, 0.43, 0, 0.04); const back = box(chair, 0.46, 0.55, 0.07, toon(colors[id]), 0, 0.78, -0.25, 0.034); back.rotation.x = -0.1;
-    add(chair, new THREE.CylinderGeometry(0.03, 0.03, 0.34, 10), metal, 0, 0.22, 0); for (let i = 0; i < 5; i++) { const foot = box(chair, 0.3, 0.035, 0.05, metal, Math.cos(i * 1.257) * 0.14, 0.05, Math.sin(i * 1.257) * 0.14, 0.014); foot.rotation.y = -i * 1.257; }
-    solid(x, z - 0.35, 2.5, 1.75);
+    // Chair. The night crew stands, crouches or hovers instead.
+    if (!NIGHT || id === 'support') {
+      const chair = new THREE.Group(); chair.position.set(0, 0, -1); desk.add(chair);
+      box(chair, 0.5, 0.09, 0.48, black, 0, 0.43, 0, 0.04); const back = box(chair, 0.46, 0.55, 0.07, toon(colors[id]), 0, 0.78, -0.25, 0.034); back.rotation.x = -0.1;
+      add(chair, new THREE.CylinderGeometry(0.03, 0.03, 0.34, 10), metal, 0, 0.22, 0); for (let i = 0; i < 5; i++) { const foot = box(chair, 0.3, 0.035, 0.05, metal, Math.cos(i * 1.257) * 0.14, 0.05, Math.sin(i * 1.257) * 0.14, 0.014); foot.rotation.y = -i * 1.257; }
+    }
+    solid(x, z - (NIGHT ? 0.45 : 0.35), 2.5, NIGHT ? 1.95 : 1.75);
     // Lamp above. At night the candles do this job.
     if (NIGHT) continue;
     add(scene, new THREE.CylinderGeometry(0.008, 0.008, 1, 6), black, x, HEIGHT - 0.6, z, false);
@@ -167,8 +170,8 @@ export function buildWorld(scene) {
   let beat = 0; ticks.push((t) => { const on = Math.floor(t * 1.4) % 2; if (on !== beat) { beat = on; map.repaint(on); } });
 
   // ---------- Rug, couch, plants, coffee ----------
-  const rug = drawn(1024, 384, (g, w, h) => { g.fillStyle = '#20282c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8cff00'; g.lineWidth = 9; g.strokeRect(22, 22, w - 44, h - 44); g.font = 'italic 900 170px Arial'; g.textBaseline = 'middle'; g.textAlign = 'right'; g.fillStyle = '#fff'; g.fillText('RIDE', 520, h / 2 + 8); g.textAlign = 'left'; g.fillStyle = '#8cff00'; g.fillText('LINK', 520, h / 2 + 8); });
-  flat(5.4, 2.02, toon(0xffffff, { map: rug }, { roughness: 0.95, metalness: 0 }), 11, 0.012, 13.1, -Math.PI / 2);
+  const rug = new THREE.TextureLoader().load(new URL('./banner.jpg', import.meta.url).href); rug.colorSpace = THREE.SRGBColorSpace; rug.anisotropy = 16;
+  flat(7.3, 1.87, limeGlow, 11, 0.01, 13.1, -Math.PI / 2); flat(7.2, 1.77, toon(NIGHT ? 0x6a6a6a : 0xffffff, { map: rug }, { roughness: 1, metalness: 0, envMapIntensity: 0.2, emissive: 0xffffff, emissiveMap: rug, emissiveIntensity: 0.5 }), 11, 0.016, 13.1, -Math.PI / 2);
   const couch = new THREE.Group(); couch.position.set(16.2, 0, 15.6); couch.rotation.y = Math.PI; scene.add(couch);
   const blue = either(0x3f7fcf, 0x5e1018, { roughness: 0.36 }), deepBlue = either(0x2f62a6, 0x43090f, { roughness: 0.36 });
   box(couch, 2.7, 0.36, 1, deepBlue, 0, 0.27, 0, 0.09); box(couch, 2.7, 0.72, 0.28, deepBlue, 0, 0.6, -0.4, 0.12); for (const s of [-1, 1]) { box(couch, 0.28, 0.58, 1, deepBlue, s * 1.3, 0.42, 0, 0.12); box(couch, 1.1, 0.2, 0.74, blue, s * 0.57, 0.5, 0.08, 0.08); box(couch, 0.42, 0.4, 0.16, toon(s > 0 ? LIME : 0xf4f1ea), s * 0.85, 0.77, -0.18, 0.07).rotation.set(-0.3, s * -0.2, s * 0.12); }
@@ -209,5 +212,6 @@ export function buildWorld(scene) {
 
   // Whatever stands against the south wall, so it can step aside when the camera is behind it.
   const front = scene.children.filter((o) => o.position.z > 15.4 && !o.isLight);
+  if (NIGHT) settle(scene, [...front, ...hall.banners, hall.floor, hall.mirror]);
   return { solids, things, front, hall, tick: (t) => ticks.forEach((f) => f(t)) };
 }
