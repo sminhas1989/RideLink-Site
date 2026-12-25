@@ -23,7 +23,13 @@
   .bubble::after { content: ""; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -7px; width: 8px; height: 8px; background: #f7f9f2; border: solid #14181d; border-width: 0 2px 2px 0; transform: translateX(-50%) rotate(45deg); }
   #reply { position: absolute; right: 9%; bottom: 7%; font: inherit; font-size: 0.8em; padding: 0.7em 0.9em; border: 0; border-radius: 4px; background: #14181d; color: #8cff00; cursor: pointer; }
   #reply[hidden] { display: none; }
-  #chat { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); height: min(560px, 82vh); display: flex; flex-direction: column; gap: 12px; background: #f7f9f2; color: #14181d; border: 5px solid #14181d; outline: 4px solid #8cff00; border-radius: 14px; padding: 18px; z-index: 5; }
+  #chatOpen { position: absolute; right: 2%; top: 2.5%; font: max(calc(var(--px) * 4.5px), 13px)/1 Pixel, monospace; padding: 0.8em 1em; border: 3px solid #14181d; border-radius: 8px; background: #8cff00; color: #05070a; cursor: pointer; }
+  #chatTabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  #chat #chatTabs button { font: 600 14px/1 "Segoe UI", Arial, sans-serif; padding: 10px 12px; background: #dfe5ec; color: #14181d; }
+  #chat #chatTabs button.on { background: #14181d; color: #8cff00; }
+  #goOnline { font-size: 12px; line-height: 1.5; text-align: center; padding: 16px; border-radius: 6px; background: #8cff00; color: #05070a; }
+  #goOnline[hidden], #chat form[hidden] { display: none; }
+  #chat { position: fixed; left: 50%; top: calc(var(--vv-top, 0px) + var(--vv, 100vh) / 2); transform: translate(-50%, -50%); width: min(600px, 94vw); height: min(620px, calc(var(--vv, 100vh) - 32px)); display: flex; flex-direction: column; gap: 12px; background: #f7f9f2; color: #14181d; border: 5px solid #14181d; outline: 4px solid #8cff00; border-radius: 14px; padding: 18px; z-index: 5; }
   #chat[hidden] { display: none; }
   #chat header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #2c7a00; }
   #chat button { font: 11px Pixel, monospace; border: 0; border-radius: 6px; padding: 12px 14px; background: #14181d; color: #f5f6f8; cursor: pointer; }
@@ -50,6 +56,7 @@
   @media (pointer: coarse) {
     #stage { top: 4%; transform: translate(-50%, 0); }
     #hud { left: 0; top: calc(100% + 14px); }
+    #chatOpen { right: 12px; top: calc(100% + 40px); font-size: 14px; padding: 15px 18px; }
     .bubble { font: 600 11px/1.3 "Segoe UI", Arial, sans-serif; }
     body.in #pad { display: block; }
     #pad button { position: absolute; width: 64px; height: 64px; border: 0; border-radius: 14px; background: #1c222b; color: #f5f6f8; font: 20px Pixel, monospace; }
@@ -70,12 +77,15 @@
   <canvas id="game"></canvas>
   <div id="hud"></div>
   <div id="bubbles" aria-hidden="true"></div>
+  <button id="chatOpen" type="button">CHAT</button>
   <div id="box" hidden role="status" aria-live="polite"><div id="who"></div><div id="text"></div><button id="reply" type="button" hidden>REPLY</button><div id="more">&#9660;</div></div>
 </div>
 <section id="chat" hidden aria-label="Chat">
   <header><span id="chatWho"></span><button id="chatClose" type="button">CLOSE</button></header>
+  <div id="chatTabs" aria-label="Choose an agent"></div>
   <div id="log" aria-live="polite"></div>
   <form id="chatForm"><input id="chatText" maxlength="1000" autocomplete="off" placeholder="Write a message" aria-label="Message" required /><button id="chatSend">SEND</button></form>
+  <a id="goOnline" href="https://ride-link.app/office" hidden>This is the offline copy. Tap here to chat in the online office.</a>
 </section>
 <div id="pad">
   <button data-d="up" aria-label="Up" style="left:84px;bottom:164px">&#9650;</button>
@@ -288,17 +298,26 @@ addEventListener('keydown', (e) => {
   if (KEYS[k]) { press(KEYS[k]); e.preventDefault(); }
   else if (['Enter', ' ', 'z'].includes(k)) { if (!e.repeat) action(); e.preventDefault(); }
   else if (k === 'r' && talk?.agent) { openChat(talk.agent); e.preventDefault(); }
+  else if (k === 'c') { openChat(chatLast); e.preventDefault(); }
   else if (k === 'm') muted = !muted;
 });
 addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; run = e.shiftKey; if (KEYS[k]) release(KEYS[k]); });
 addEventListener('blur', () => { held.length = 0; });
 document.querySelectorAll('#pad [data-d]').forEach((b) => { b.addEventListener('pointerdown', () => press(b.dataset.d)); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => release(b.dataset.d))); });
 document.getElementById('a').addEventListener('pointerdown', action);
-document.getElementById('stage').addEventListener('pointerdown', (e) => { if (talk && e.target !== replyEl) action(); });
+document.getElementById('stage').addEventListener('pointerdown', (e) => { if (talk && e.target !== replyEl && e.target !== chatOpenEl) action(); });
 
 // ---------- Chat ----------
 const chatEl = document.getElementById('chat'), logEl = document.getElementById('log'), inputEl = document.getElementById('chatText'), sendEl = document.getElementById('chatSend');
+const chatOpenEl = document.getElementById('chatOpen'), tabsEl = document.getElementById('chatTabs');
+let chatLast = agents.find((a) => DATA.agents[a.id].alert)?.id || agents[0].id;
 const unread = new Set();
+const tabs = new Map(agents.map((a) => { const b = document.createElement('button'); b.type = 'button'; b.addEventListener('click', () => openChat(a.id)); tabsEl.append(b); return [a.id, b]; }));
+const title = (id) => DATA.agents[id].name.toLowerCase().replace(/^(qa|.)/, (c) => c.toUpperCase());
+function showUnread() {
+  chatOpenEl.textContent = unread.size ? `CHAT (${unread.size})` : 'CHAT';
+  tabs.forEach((b, id) => { b.textContent = title(id) + (unread.has(id) ? ' (new)' : ''); b.className = id === chatWith ? 'on' : ''; });
+}
 let messages = [];
 const seenIds = JSON.parse(localStorage.getItem('office_seen') || '{}');
 const newest = (id) => messages.filter((m) => m.agent === id && m.author === 'agent').at(-1)?.id || 0;
@@ -307,20 +326,25 @@ async function refreshChat() {
   try { messages = await chatApi.load(); } catch { return; }
   agents.forEach((a) => { if (newest(a.id) > (seenIds[a.id] || 0) && chatWith !== a.id) { if (!unread.has(a.id)) a.seen = false; unread.add(a.id); } });
   if (chatWith) showLog();
+  showUnread();
 }
 function showLog(note) {
   const thread = messages.filter((m) => m.agent === chatWith);
-  logEl.replaceChildren(...thread.map((m) => { const p = document.createElement('p'); p.textContent = m.body; if (m.author === 'owner') p.className = 'me'; return p; }));
+  // Start with what the agent is saying in the office, so there is something to answer.
+  const said = { body: DATA.agents[chatWith].lines.join(' '), author: 'agent' };
+  logEl.replaceChildren(...[said, ...thread].map((m) => { const p = document.createElement('p'); p.textContent = m.body; if (m.author === 'owner') p.className = 'me'; return p; }));
   const waiting = thread.at(-1)?.author === 'owner';
   const small = document.createElement('small');
-  small.textContent = note || (!chatApi ? 'Chat works at ride-link.app/office, not in this offline copy.' : waiting ? 'Sent. They answer when you check the office in Claude Code.' : thread.length ? '' : 'Answer their question or ask for something.');
+  small.textContent = note || (waiting ? 'Sent. To get an answer, say "check the office" in Claude Code.' : '');
   if (small.textContent) logEl.append(small);
   logEl.scrollTop = logEl.scrollHeight;
   if (newest(chatWith)) { seenIds[chatWith] = newest(chatWith); localStorage.setItem('office_seen', JSON.stringify(seenIds)); }
   unread.delete(chatWith);
+  showUnread();
 }
-function openChat(id) { talk = null; box.hidden = true; held.length = 0; chatWith = id; document.getElementById('chatWho').textContent = DATA.agents[id].name; chatEl.hidden = false; inputEl.disabled = sendEl.disabled = !chatApi; showLog(); inputEl.focus(); refreshChat(); }
+function openChat(id) { talk = null; box.hidden = true; held.length = 0; chatWith = chatLast = id; document.getElementById('chatWho').textContent = DATA.agents[id].name; chatEl.hidden = false; document.getElementById('chatForm').hidden = !chatApi; document.getElementById('goOnline').hidden = Boolean(chatApi); showLog(); inputEl.focus(); refreshChat(); }
 function closeChat() { chatWith = null; chatEl.hidden = true; inputEl.blur(); }
+chatOpenEl.addEventListener('click', () => openChat(chatLast));
 replyEl.addEventListener('click', () => { if (talk?.agent) openChat(talk.agent); });
 document.getElementById('chatClose').addEventListener('click', closeChat);
 document.getElementById('chatForm').addEventListener('submit', async (e) => {
@@ -330,7 +354,10 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
   sendEl.disabled = true;
   try { await chatApi.send(to, body); inputEl.value = ''; await refreshChat(); } catch { showLog('That did not send. Please try again.'); } finally { sendEl.disabled = false; inputEl.focus(); }
 });
-refreshChat(); setInterval(refreshChat, 30000);
+showUnread(); refreshChat(); setInterval(refreshChat, 30000);
+// Keeps the message box above a phone's keyboard.
+const fitChat = () => { const v = window.visualViewport; if (v) { document.documentElement.style.setProperty('--vv', `${v.height}px`); document.documentElement.style.setProperty('--vv-top', `${v.offsetTop}px`); } };
+window.visualViewport?.addEventListener('resize', fitChat); window.visualViewport?.addEventListener('scroll', fitChat); fitChat();
 
 function update(dt) {
   agents.forEach((a) => wander(a, dt));
@@ -411,7 +438,7 @@ function fit() {
 document.getElementById('hud').innerHTML = `<b>RIDELINK HQ</b> ${DATA.riders.toLocaleString()} riders, ${DATA.updated}`;
 addEventListener('resize', fit); fit();
 window.__office = { me, agents, SPOTS, route, isHome, objects, blocked, at, MAP_W, MAP_H, talking: () => Boolean(talk) };
-say('RIDELINK HQ', ['Welcome in, boss! Walk with the arrow keys. Hold Shift to run.', 'Press Enter to talk, then R to reply. Go see anyone with a "!" first.']);
+say('RIDELINK HQ', ['Welcome in, boss! Walk with the arrow keys. Hold Shift to run.', 'Press Enter to talk to someone. To send a message, hit the green CHAT button.']);
 (function loop(t) { const dt = Math.min(50, t - last); last = t; update(dt); render(t); requestAnimationFrame(loop); })(0);
 }
 </script>
