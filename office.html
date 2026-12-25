@@ -21,9 +21,10 @@
   .lime { --plate: #8cff00; color: #0f130a; }
   .pale { --plate: #fff; color: #14181f; }
 
-  #hud, #chatOpen, #prompt, #box, .tag { position: fixed; isolation: isolate; }
+  #hud, #chatOpen, #logout, #prompt, #box, .tag { position: fixed; isolation: isolate; }
   #hud { left: calc(22px + env(safe-area-inset-left)); top: calc(16px + env(safe-area-inset-top)); padding: 9px 20px; font-weight: 600; font-size: 15px; }
   #chatOpen { right: calc(22px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); padding: 11px 28px; font-weight: 800; font-style: italic; font-size: 18px; }
+  #logout { right: calc(22px + env(safe-area-inset-right)); top: calc(74px + env(safe-area-inset-top)); padding: 10px 20px; font-weight: 700; font-size: 15px; }
   .tag { left: 0; top: 0; transform-origin: 0 0; padding: 6px 20px 8px; text-align: center; pointer-events: none; white-space: nowrap; line-height: 1.25; }
   .tag b { display: block; font-size: 16px; font-weight: 800; font-style: italic; } .tag span { font-size: 14px; color: #d9dfe7; }
   .tag.alert { --plate: #ffe14d; color: #16180f; } .tag.alert span { color: #35341a; }
@@ -74,6 +75,7 @@
 <div id="tags" class="game" aria-hidden="true"></div>
 <div id="hud" class="game cut"></div>
 <button id="chatOpen" class="game cut lime" type="button">Chat</button>
+<button id="logout" class="game cut" type="button">Log out</button>
 <button id="prompt" class="game cut" type="button" hidden><i class="cut lime">Enter</i><span id="promptText"></span></button>
 <div id="stick" class="game"><div id="knob"></div></div>
 <button id="act" class="game" type="button">Talk</button>
@@ -134,6 +136,15 @@ form.addEventListener('submit', async (event) => {
     const { error } = await supabase.auth.signInWithPassword({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value });
     if (error) showLogin(error.message); else await load();
   } finally { button.disabled = false; }
+});
+const logout = document.getElementById('logout');
+logout.addEventListener('keydown', (event) => event.stopPropagation()); // Enter here means log out, not talk
+logout.addEventListener('click', async () => {
+  logout.disabled = true;
+  // Only this browser. Other devices stay signed in.
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (!error) return location.reload();
+  logout.textContent = 'Try again'; logout.disabled = false;
 });
 load();
 </script>
