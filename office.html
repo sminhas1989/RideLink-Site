@@ -18,6 +18,9 @@
   #who { color: #2c7a00; font-size: 0.85em; margin-bottom: 0.4em; }
   #more { position: absolute; right: 3%; bottom: 6%; animation: bob 0.6s steps(2) infinite; }
   @keyframes bob { 50% { transform: translateY(-25%); } }
+  #bubbles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .bubble { position: absolute; left: 0; top: 0; width: max-content; max-width: calc(var(--px) * 88px); padding: 0.55em 0.75em; background: #f7f9f2; color: #14181d; border: 2px solid #14181d; border-radius: 6px; font-size: max(calc(var(--px) * 3.4px), 10px); line-height: 1.45; text-align: center; }
+  .bubble::after { content: ""; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -7px; width: 8px; height: 8px; background: #f7f9f2; border: solid #14181d; border-width: 0 2px 2px 0; transform: translateX(-50%) rotate(45deg); }
   #reply { position: absolute; right: 9%; bottom: 7%; font: inherit; font-size: 0.8em; padding: 0.7em 0.9em; border: 0; border-radius: 4px; background: #14181d; color: #8cff00; cursor: pointer; }
   #reply[hidden] { display: none; }
   #chat { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); height: min(560px, 82vh); display: flex; flex-direction: column; gap: 12px; background: #f7f9f2; color: #14181d; border: 5px solid #14181d; outline: 4px solid #8cff00; border-radius: 14px; padding: 18px; z-index: 5; }
@@ -46,6 +49,8 @@
   #loginError:empty { display: none; }
   @media (pointer: coarse) {
     #stage { top: 4%; transform: translate(-50%, 0); }
+    #hud { left: 0; top: calc(100% + 14px); }
+    .bubble { font: 600 11px/1.3 "Segoe UI", Arial, sans-serif; }
     body.in #pad { display: block; }
     #pad button { position: absolute; width: 64px; height: 64px; border: 0; border-radius: 14px; background: #1c222b; color: #f5f6f8; font: 20px Pixel, monospace; }
     #pad button:active { background: #8cff00; color: #05070a; }
@@ -64,6 +69,7 @@
 <div id="stage">
   <canvas id="game"></canvas>
   <div id="hud"></div>
+  <div id="bubbles" aria-hidden="true"></div>
   <div id="box" hidden role="status" aria-live="polite"><div id="who"></div><div id="text"></div><button id="reply" type="button" hidden>REPLY</button><div id="more">&#9660;</div></div>
 </div>
 <section id="chat" hidden aria-label="Chat">
@@ -150,7 +156,8 @@ const blocked = (x, y) => isWall(x, y) || Boolean(at[`${x},${y}`]);
 const agentAt = (x, y) => agents.find((a) => a.x === x && a.y === y);
 const isHome = (a) => a.x === a.home[0] && a.y === a.home[1];
 // Places worth a walk: coffee, both boards, the couch, the bike, the servers, and the open floor.
-const SPOTS = [[17, 3], [5, 2], [11, 2], [15, 15], [23, 13], [21, 3], [7, 7], [13, 7], [18, 8], [8, 12], [12, 15], [22, 8], [2, 12], [18, 12]];
+const SPOTS = [[17, 3, 'Getting coffee'], [5, 2, 'Checking the roadmap'], [11, 2, 'Looking at the rider map'], [15, 15, 'Quick break'], [23, 13, 'Admiring your bike'], [21, 3, 'Checking the servers'],
+  [7, 7], [13, 7], [18, 8], [8, 12], [12, 15], [22, 8], [2, 12], [18, 12]];
 function route(from, to) {
   const key = (x, y) => `${x},${y}`, came = new Map([[key(...from), null]]), queue = [from];
   while (queue.length) {
@@ -167,7 +174,9 @@ function wander(a, dt) {
     a.wait -= dt;
     if (a.wait > 0) return;
     // Mostly work at the desk, with short trips.
-    a.path = route([a.x, a.y], isHome(a) ? SPOTS[Math.floor(Math.random() * SPOTS.length)] : a.home);
+    const spot = isHome(a) ? SPOTS[Math.floor(Math.random() * SPOTS.length)] : null;
+    a.path = route([a.x, a.y], spot || a.home);
+    a.trip = spot ? spot[2] || 'Stretching my legs' : 'Back to my desk';
     a.wait = isHome(a) ? 2500 + Math.random() * 4500 : 9000 + Math.random() * 16000;
     return;
   }
@@ -354,6 +363,43 @@ function render(t) {
   } }); });
   items.push({ base: py + 14.5, go: () => person(ME, px, py, me.dir, me.t < 1 && me.t > 0.15 && me.t < 0.85 ? 1 + me.step : 0) });
   items.sort((a, b) => a.base - b.base).forEach((i) => i.go());
+  placeBubbles(cx, cy);
+}
+// What each agent is up to: `now` from the last report at the desk, or the errand they are on.
+const bubbles = new Map(agents.map((a) => { const el = document.createElement('div'); el.className = 'bubble'; document.getElementById('bubbles').append(el); return [a.id, el]; }));
+function doing(a) {
+  if (unread.has(a.id)) return 'I wrote you back!';
+  if (messages.filter((m) => m.agent === a.id).at(-1)?.author === 'owner') return 'Got your message';
+  return isHome(a) && a.t === 1 ? DATA.agents[a.id].now : a.trip;
+}
+function placeBubbles(cx, cy) {
+  const scale = canvas.clientWidth / canvas.width, placed = [];
+  agents.forEach((a) => {
+    const el = bubbles.get(a.id), x = (a.fx + (a.x - a.fx) * a.t) * T + 8 - cx, y = (a.fy + (a.y - a.fy) * a.t) * T - cy;
+    const text = doing(a), hidden = !text || Boolean(chatWith) || talk?.agent === a.id || x < 0 || x > canvas.width || y < 0 || y > canvas.height + 8;
+    el.style.display = hidden ? 'none' : '';
+    if (hidden) return;
+    if (el.textContent !== text) el.textContent = text;
+    const marked = (DATA.agents[a.id].alert || unread.has(a.id)) && !a.seen;
+    // Keep the whole bubble on screen, and stack it above any bubble it would cover.
+    const w = el.offsetWidth, h = el.offsetHeight, middle = x * scale;
+    const left = Math.max(4, Math.min(canvas.clientWidth - w - 4, middle - w / 2));
+    let top = (y - (marked ? 24 : 9)) * scale - 6 - h;
+    for (let tries = 0; tries < agents.length; tries++) {
+      const under = placed.find((p) => left < p.left + p.w && left + w > p.left && top < p.top + p.h + 6 && top + h + 6 > p.top);
+      if (!under) break;
+      top = under.top - h - 8;
+    }
+    // No room at the top edge: skip this one instead of covering another.
+    if (top < 2) {
+      top = 2;
+      if (placed.some((p) => left < p.left + p.w && left + w > p.left && top < p.top + p.h && top + h > p.top)) { el.style.visibility = 'hidden'; return; }
+    }
+    el.style.visibility = '';
+    placed.push({ left, top, w, h });
+    el.style.setProperty('--tail', `${Math.round(Math.max(12 - w / 2, Math.min(w / 2 - 12, middle - left - w / 2)))}px`);
+    el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  });
 }
 function fit() {
   const coarse = matchMedia('(pointer: coarse)').matches;
