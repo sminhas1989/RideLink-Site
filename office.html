@@ -2,491 +2,140 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="robots" content="noindex, nofollow" />
 <title>RideLink Office</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
-  @font-face { font-family: Pixel; src: url("PressStart2P.ttf"); }
   * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; overflow: hidden; background: #05070a; color: #f5f6f8; font-family: Pixel, monospace; touch-action: none; user-select: none; -webkit-user-select: none; }
-  #stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); outline: 6px solid #1c222b; border-radius: 4px; }
-  canvas { display: block; image-rendering: pixelated; }
-  #hud { position: absolute; left: 2%; top: 2.5%; background: rgba(5, 7, 10, 0.85); padding: 0.6em 0.8em; font-size: calc(var(--px) * 4.5px); line-height: 1; border-radius: 4px; }
-  #hud b { color: #8cff00; font-weight: 400; }
-  #box { position: absolute; left: 2.5%; right: 2.5%; bottom: 3%; min-height: 27%; background: #f7f9f2; color: #14181d; border: calc(var(--px) * 1.5px) solid #14181d; outline: calc(var(--px) * 1px) solid #8cff00; border-radius: calc(var(--px) * 4px); padding: 3% 4%; font-size: calc(var(--px) * 7px); line-height: 1.75; }
-  #box[hidden] { display: none; }
-  #who { color: #2c7a00; font-size: 0.85em; margin-bottom: 0.4em; }
-  #more { position: absolute; right: 3%; bottom: 6%; animation: bob 0.6s steps(2) infinite; }
-  @keyframes bob { 50% { transform: translateY(-25%); } }
-  #bubbles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-  .bubble { position: absolute; left: 0; top: 0; width: max-content; max-width: calc(var(--px) * 88px); padding: 0.55em 0.75em; background: #f7f9f2; color: #14181d; border: 2px solid #14181d; border-radius: 6px; font-size: max(calc(var(--px) * 3.4px), 10px); line-height: 1.45; text-align: center; }
-  .bubble::after { content: ""; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -7px; width: 8px; height: 8px; background: #f7f9f2; border: solid #14181d; border-width: 0 2px 2px 0; transform: translateX(-50%) rotate(45deg); }
-  #reply { position: absolute; right: 9%; bottom: 7%; font: inherit; font-size: 0.8em; padding: 0.7em 0.9em; border: 0; border-radius: 4px; background: #14181d; color: #8cff00; cursor: pointer; }
-  #reply[hidden] { display: none; }
-  #chatOpen { position: absolute; right: 2%; top: 2.5%; font: max(calc(var(--px) * 4.5px), 13px)/1 Pixel, monospace; padding: 0.8em 1em; border: 3px solid #14181d; border-radius: 8px; background: #8cff00; color: #05070a; cursor: pointer; }
-  #chatTabs { display: flex; flex-wrap: wrap; gap: 6px; }
-  #chat #chatTabs button { font: 600 14px/1 "Segoe UI", Arial, sans-serif; padding: 10px 12px; background: #dfe5ec; color: #14181d; }
-  #chat #chatTabs button.on { background: #14181d; color: #8cff00; }
-  #goOnline { font-size: 12px; line-height: 1.5; text-align: center; padding: 16px; border-radius: 6px; background: #8cff00; color: #05070a; }
-  #goOnline[hidden], #chat form[hidden] { display: none; }
-  #chat { position: fixed; left: 50%; top: calc(var(--vv-top, 0px) + var(--vv, 100vh) / 2); transform: translate(-50%, -50%); width: min(600px, 94vw); height: min(620px, calc(var(--vv, 100vh) - 32px)); display: flex; flex-direction: column; gap: 12px; background: #f7f9f2; color: #14181d; border: 5px solid #14181d; outline: 4px solid #8cff00; border-radius: 14px; padding: 18px; z-index: 5; }
-  #chat[hidden] { display: none; }
-  #chat header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #2c7a00; }
-  #chat button { font: 11px Pixel, monospace; border: 0; border-radius: 6px; padding: 12px 14px; background: #14181d; color: #f5f6f8; cursor: pointer; }
-  #log { flex: 1; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; font: 16px/1.45 "Segoe UI", Arial, sans-serif; user-select: text; -webkit-user-select: text; }
-  #log p { max-width: 85%; padding: 9px 13px; border-radius: 12px; background: #dfe5ec; white-space: pre-wrap; overflow-wrap: anywhere; }
-  #log p.me { align-self: flex-end; background: #14181d; color: #f5f6f8; }
-  #log small { color: #4b545f; font-size: 14px; }
-  #chat form { display: flex; gap: 8px; }
-  #chat input { flex: 1; min-width: 0; font: 16px "Segoe UI", Arial, sans-serif; padding: 11px 12px; border: 3px solid #14181d; border-radius: 6px; background: #fff; color: #14181d; user-select: text; -webkit-user-select: text; }
-  #chat form button { background: #8cff00; color: #05070a; }
-  #chat button:disabled { opacity: 0.5; }
-  #pad { display: none; }
-  body:not(.in) #stage, body:not(.in) #pad { display: none; }
-  body.in #login { display: none; }
-  #login { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(360px, 88vw); display: flex; flex-direction: column; gap: 14px; background: #f7f9f2; color: #14181d; border: 6px solid #14181d; outline: 4px solid #8cff00; border-radius: 14px; padding: 26px 22px; }
-  #login[hidden] { display: none; }
-  #login h1 { font-size: 17px; font-weight: 400; text-align: center; margin-bottom: 4px; }
-  #login label { font-size: 10px; display: flex; flex-direction: column; gap: 8px; }
-  #login input { font: 16px "Segoe UI", Arial, sans-serif; padding: 11px 12px; border: 3px solid #14181d; border-radius: 6px; background: #fff; color: #14181d; user-select: text; -webkit-user-select: text; }
-  #login button { font: 13px Pixel, monospace; padding: 15px; border: 3px solid #14181d; border-radius: 6px; background: #8cff00; color: #05070a; cursor: pointer; }
-  #login button:disabled { opacity: 0.55; }
-  #loginError { font-size: 10px; line-height: 1.6; color: #b00020; }
-  #loginError:empty { display: none; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; overflow: hidden; background: #14181f; color: #fff; font: 16px/1.45 "Segoe UI", system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+  button { font: inherit; border: 0; cursor: pointer; color: inherit; background: none; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #8cff00; outline-offset: 2px; }
+  button:disabled { opacity: 0.5; }
+  body:not(.in) .game { display: none !important; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* Slanted panels: the plate is skewed, the words stay straight */
+  .cut { position: relative; isolation: isolate; }
+  .cut::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-12deg); border-radius: 5px; background: var(--plate, rgba(15, 18, 24, 0.88)); }
+  .lime { --plate: #8cff00; color: #0f130a; }
+  .pale { --plate: #fff; color: #14181f; }
+
+  #hud, #chatOpen, #prompt, #box, .tag { position: fixed; isolation: isolate; }
+  #hud { left: calc(22px + env(safe-area-inset-left)); top: calc(16px + env(safe-area-inset-top)); padding: 9px 20px; font-weight: 600; font-size: 15px; }
+  #chatOpen { right: calc(22px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); padding: 11px 28px; font-weight: 800; font-style: italic; font-size: 18px; }
+  .tag { left: 0; top: 0; transform-origin: 0 0; padding: 6px 20px 8px; text-align: center; pointer-events: none; white-space: nowrap; line-height: 1.25; }
+  .tag b { display: block; font-size: 16px; font-weight: 800; font-style: italic; } .tag span { font-size: 14px; color: #d9dfe7; }
+  .tag.alert { --plate: #ffe14d; color: #16180f; } .tag.alert span { color: #35341a; }
+  #prompt { left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 26px 10px 14px; font-size: 18px; font-weight: 700; white-space: nowrap; }
+  #prompt i { padding: 4px 14px; font-style: normal; font-size: 14px; font-weight: 800; }
+  #box { left: 50%; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(880px, 90vw); min-height: 146px; padding: 34px 48px 26px; font-size: 22px; cursor: pointer; }
+  #box::before { transform: skewX(-4deg); border-bottom: 5px solid #8cff00; border-radius: 10px; }
+  #who { position: absolute; left: 34px; top: -20px; padding: 6px 24px; font-weight: 800; font-style: italic; font-size: 19px; }
+  #text { min-height: 64px; }
+  #more { position: absolute; right: 32px; bottom: 16px; color: #8cff00; font-size: 18px; animation: bob 0.8s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-5px); } }
+  #reply { position: absolute; right: 34px; top: -21px; padding: 8px 24px; font-weight: 800; font-style: italic; font-size: 17px; }
+  #stick, #act { display: none; }
+
+  #chat, #login { position: fixed; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; background: #f7f8fa; color: #14181f; border-radius: 12px; border-top: 7px solid #8cff00; }
+  #chat { top: calc(var(--vv-top, 0px) + var(--vv, 100vh) / 2); width: min(660px, 95vw); height: min(660px, calc(var(--vv, 100vh) - 28px)); gap: 14px; padding: 20px 24px 24px; z-index: 5; }
+  #chat header { display: flex; justify-content: space-between; align-items: center; font-size: 25px; font-weight: 800; font-style: italic; }
+  #chatClose { padding: 8px 20px; font-size: 15px; font-weight: 700; --plate: #14181f; color: #fff; }
+  #chatTabs { display: flex; flex-wrap: wrap; gap: 9px; padding-left: 5px; }
+  #chatTabs button { padding: 7px 15px; font-size: 14px; font-weight: 700; --plate: #dfe3e9; color: #14181f; }
+  #chatTabs button.on { --plate: #14181f; color: #8cff00; }
+  #log { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; user-select: text; -webkit-user-select: text; }
+  #log p { max-width: 86%; padding: 11px 16px; border-radius: 4px 14px 14px 14px; background: #e3e7ed; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log p.me { align-self: flex-end; border-radius: 14px 4px 14px 14px; background: #14181f; color: #fff; }
+  #log small { color: #4d5763; font-size: 14px; }
+  #chatForm { display: flex; gap: 14px; }
+  input { font: inherit; padding: 13px 16px; border: 2px solid #9aa4b0; border-radius: 8px; background: #fff; color: #14181f; user-select: text; -webkit-user-select: text; }
+  #chatText { flex: 1; min-width: 0; }
+  #chatSend, #loginButton { padding: 13px 28px; font-weight: 800; font-style: italic; }
+  #login { top: 46%; width: min(390px, 90vw); gap: 16px; padding: 28px 28px 32px; }
+  #login h1 { font-size: 29px; font-weight: 800; font-style: italic; text-align: center; }
+  #login label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 15px; }
+  #loginError { color: #b00020; font-size: 15px; } #loginError:empty { display: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; font-size: 21px; font-weight: 700; pointer-events: none; }
   @media (pointer: coarse) {
-    #stage { top: 4%; transform: translate(-50%, 0); }
-    #hud { left: 0; top: calc(100% + 14px); }
-    #chatOpen { right: 12px; top: calc(100% + 40px); font-size: 14px; padding: 15px 18px; }
-    .bubble { font: 600 11px/1.3 "Segoe UI", Arial, sans-serif; }
-    body.in #pad { display: block; }
-    #pad button { position: absolute; width: 64px; height: 64px; border: 0; border-radius: 14px; background: #1c222b; color: #f5f6f8; font: 20px Pixel, monospace; }
-    #pad button:active { background: #8cff00; color: #05070a; }
-    #pad #a { width: 92px; height: 92px; border-radius: 50%; background: #8cff00; color: #05070a; }
+    #prompt { bottom: calc(158px + env(safe-area-inset-bottom)); font-size: 16px; padding: 10px 22px; } #prompt i { display: none; }
+    #act { display: block; position: fixed; right: calc(26px + env(safe-area-inset-right)); bottom: calc(46px + env(safe-area-inset-bottom)); width: 88px; height: 88px; border-radius: 50%; background: #8cff00; color: #0f130a; font-weight: 800; font-style: italic; font-size: 18px; }
+    #stick { position: fixed; display: block; left: calc(88px + env(safe-area-inset-left)); top: calc(100% - 92px - env(safe-area-inset-bottom)); width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.8); background: rgba(15, 18, 24, 0.3); pointer-events: none; }
+    #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: #fff; }
+    #box { font-size: 18px; padding: 30px 28px 22px; } #hud { font-size: 13px; padding: 9px 16px; }
+    #who { left: 22px; } #reply { right: 20px; }
+    body:has(#box:not([hidden])) :is(#act, #stick) { display: none; }
   }
 </style>
 </head>
 <body>
+<canvas id="view" class="game"></canvas>
+<div id="tags" class="game" aria-hidden="true"></div>
+<div id="hud" class="game cut"></div>
+<button id="chatOpen" class="game cut lime" type="button">Chat</button>
+<button id="prompt" class="game cut" type="button" hidden><i class="cut lime">Enter</i><span id="promptText"></span></button>
+<div id="stick" class="game"><div id="knob"></div></div>
+<button id="act" class="game" type="button">Talk</button>
+<div id="box" class="game cut" hidden role="status" aria-live="polite"><div id="who" class="cut lime"></div><div id="text"></div><div id="more">&#9660;</div><button id="reply" class="cut pale" type="button" hidden>Reply</button></div>
+<section id="chat" class="game" hidden aria-label="Chat">
+  <header><span id="chatWho"></span><button id="chatClose" class="cut" type="button">Close</button></header>
+  <div id="chatTabs" aria-label="Choose an agent"></div>
+  <div id="log" aria-live="polite"></div>
+  <form id="chatForm"><input id="chatText" maxlength="1000" autocomplete="off" placeholder="Write a message" aria-label="Message" required /><button id="chatSend" class="cut lime">Send</button></form>
+</section>
 <form id="login" hidden>
-  <h1>RIDELINK OFFICE</h1>
+  <h1>RideLink Office</h1>
   <label>Email<input type="email" id="email" autocomplete="username" required /></label>
   <label>Password<input type="password" id="password" autocomplete="current-password" required /></label>
   <div id="loginError" role="alert"></div>
-  <button id="loginButton">ENTER</button>
+  <button id="loginButton" class="cut lime">Enter</button>
 </form>
-<div id="stage">
-  <canvas id="game"></canvas>
-  <div id="hud"></div>
-  <div id="bubbles" aria-hidden="true"></div>
-  <button id="chatOpen" type="button">CHAT</button>
-  <div id="box" hidden role="status" aria-live="polite"><div id="who"></div><div id="text"></div><button id="reply" type="button" hidden>REPLY</button><div id="more">&#9660;</div></div>
-</div>
-<section id="chat" hidden aria-label="Chat">
-  <header><span id="chatWho"></span><button id="chatClose" type="button">CLOSE</button></header>
-  <div id="chatTabs" aria-label="Choose an agent"></div>
-  <div id="log" aria-live="polite"></div>
-  <form id="chatForm"><input id="chatText" maxlength="1000" autocomplete="off" placeholder="Write a message" aria-label="Message" required /><button id="chatSend">SEND</button></form>
-  <a id="goOnline" href="https://ride-link.app/office" hidden>This is the offline copy. Tap here to chat in the online office.</a>
-</section>
-<div id="pad">
-  <button data-d="up" aria-label="Up" style="left:84px;bottom:164px">&#9650;</button>
-  <button data-d="left" aria-label="Left" style="left:16px;bottom:96px">&#9664;</button>
-  <button data-d="right" aria-label="Right" style="left:152px;bottom:96px">&#9654;</button>
-  <button data-d="down" aria-label="Down" style="left:84px;bottom:28px">&#9660;</button>
-  <button id="a" aria-label="Talk" style="right:28px;bottom:84px">A</button>
-</div>
+<div id="loading">Opening the office...</div>
 <script>
-function openOffice(DATA, chatApi) {
-const T = 16, VIEW_W = 17, VIEW_H = 12, MAP_W = 27, MAP_H = 18;
-const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
-canvas.width = VIEW_W * T; canvas.height = VIEW_H * T;
-
-// ---------- Characters (16x20, drawn from text) ----------
-const HEAD = {
-  down: ['....KKKKKKKK....', '...KHHHHHHHHK...', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHSSSSSSSSHK..', '..KHSSSSSSSSHK..', '..KHSESSSSESHK..', '..KHSESSSSESHK..', '...KSSSSSSSSK...', '....KKKKKKKK....'],
-  up: ['....KKKKKKKK....', '...KHHHHHHHHK...', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '...KHHHHHHHHK...', '....KKKKKKKK....'],
-  left: ['....KKKKKKKK....', '...KHHHHHHHHK...', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KSSSSSHHHHHK..', '..KSSSSSHHHHHK..', '..KSESSSHHHHHK..', '..KSESSSHHHHHK..', '...KSSSSHHHHK...', '....KKKKKKKK....'],
-};
-const BODY = {
-  down: ['...KCCCAACCCK...', '..KCCCCAACCCCK..', '..KCKCCAACCKCK..', '..KDKCCAACCKDK..', '...KKDDDDDDKK...'],
-  up: ['...KCCCCCCCCK...', '..KCCCAAAACCCK..', '..KCKCCCCCCKCK..', '..KDKCCCCCCKDK..', '...KKDDDDDDKK...'],
-  left: ['....KCCCCCCK....', '....KCCCCCCK....', '....KCKCCKCK....', '....KCKDDKCK....', '....KKDDDDKK....'],
-};
-const LEGS = {
-  front: [
-    ['....KPPPPPPK....', '....KPPKKPPK....', '....KPPKKPPK....', '....KBBKKBBK....', '....KKK..KKK....'],
-    ['....KPPPPPPK....', '....KPPKKPPK....', '....KBBKKPPK....', '....KKK.KBBK....', '.........KKK....'],
-    ['....KPPPPPPK....', '....KPPKKPPK....', '....KPPKKBBK....', '....KBBK.KKK....', '....KKK.........'],
-  ],
-  left: [
-    ['.....KPPPPK.....', '.....KPPPPK.....', '.....KPPPPK.....', '....KBBBBBK.....', '....KKKKKKK.....'],
-    ['....KPPPPPK.....', '...KPPKKPPK.....', '..KPPK..KPPK....', '..KBBK..KBBK....', '..KKK....KKK....'],
-    ['.....KPPPPK.....', '.....KPPPPK.....', '.....KPPPK......', '....KBBBK.......', '....KKKKK.......'],
-  ],
-};
-const sprites = {};
-function sprite(palette, dir, frame) {
-  const key = palette.id + dir + frame;
-  if (sprites[key]) return sprites[key];
-  const base = dir === 'right' ? 'left' : dir;
-  const rows = [...HEAD[base], ...BODY[base], ...LEGS[base === 'left' ? 'left' : 'front'][frame]];
-  const c = document.createElement('canvas'); c.width = 16; c.height = 22;
-  const g = c.getContext('2d');
-  if (dir === 'right') { g.translate(16, 0); g.scale(-1, 1); }
-  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { g.fillStyle = palette[ch]; g.fillRect(x, y + 2, 1, 1); } }));
-  if (palette.robot) { g.fillStyle = '#14181d'; g.fillRect(7, 0, 2, 2); g.fillStyle = palette.C; g.fillRect(7, 0, 2, 1); }
-  return (sprites[key] = c);
-}
-const robot = (id, C, D) => ({ id, robot: true, K: '#14181d', H: '#cdd5de', S: '#1b2733', E: '#8cff00', C, D, A: '#f5f6f8', P: '#5b6673', B: '#38414b' });
-const ME = { id: 'me', K: '#0b0e12', H: '#262d36', S: '#4fc3ff', E: '#d9f3ff', C: '#20262e', D: '#151a20', A: '#8cff00', P: '#2b3b57', B: '#0f1318' };
-
-// ---------- The office ----------
-const objects = [
-  { k: 'desk', x: 3, y: 5, w: 3, agent: 'mobile-dev' }, { k: 'desk', x: 9, y: 5, w: 3, agent: 'backend-dev' }, { k: 'desk', x: 15, y: 5, w: 3, agent: 'qa-tester' },
-  { k: 'desk', x: 3, y: 10, w: 3, agent: 'code-reviewer' }, { k: 'desk', x: 9, y: 10, w: 3, agent: 'marketing' }, { k: 'desk', x: 15, y: 10, w: 3, thing: 'support', empty: true },
-  { k: 'desk', x: 22, y: 5, w: 3, agent: 'operations' },
-  { k: 'boss', x: 3, y: 14, w: 4, thing: 'mydesk' },
-  { k: 'board', x: 3, y: 1, w: 4, thing: 'roadmap' }, { k: 'world', x: 9, y: 1, w: 4, thing: 'worldmap' },
-  { k: 'coffee', x: 17, y: 2, w: 1, thing: 'coffee' },
-  { k: 'server', x: 21, y: 2, w: 1, thing: 'servers' }, { k: 'server', x: 25, y: 2, w: 1, thing: 'servers' },
-  { k: 'bike', x: 22, y: 12, w: 3, thing: 'bike' },
-  { k: 'couch', x: 14, y: 14, w: 3, thing: 'couch' },
-  { k: 'plant', x: 1, y: 2, w: 1, thing: 'plant' }, { k: 'plant', x: 1, y: 16, w: 1, thing: 'plant' }, { k: 'plant', x: 18, y: 16, w: 1, thing: 'plant' }, { k: 'plant', x: 25, y: 9, w: 1, thing: 'plant' },
-  { k: 'door', x: 10, y: 17, w: 2, thing: 'door' },
-];
-const agents = [
-  { id: 'mobile-dev', x: 4, y: 4, look: robot('mob', '#2f8fff', '#1d5fae') }, { id: 'backend-dev', x: 10, y: 4, look: robot('back', '#b06bff', '#7440b0') },
-  { id: 'qa-tester', x: 16, y: 4, look: robot('qa', '#ffb020', '#b87a08') }, { id: 'code-reviewer', x: 4, y: 9, look: robot('rev', '#ff5a5a', '#b23434') },
-  { id: 'marketing', x: 10, y: 9, look: robot('mkt', '#ff6fc0', '#b83f84') }, { id: 'operations', x: 23, y: 4, look: robot('ops', '#5fc400', '#3d8000') },
-].map((a, i) => ({ ...a, home: [a.x, a.y], fx: a.x, fy: a.y, t: 1, step: 0, path: [], stuck: 0, wait: (i + 1 + Math.random()) * 90000, dir: 'down', seen: false }));
-const isWall = (x, y) => x <= 0 || y <= 1 || x >= MAP_W - 1 || y >= MAP_H - 1 || (x === 20 && y !== 7 && y !== 8 && y !== 13 && y !== 14);
-const at = {};
-objects.forEach((o) => { for (let i = 0; i < o.w; i++) at[`${o.x + i},${o.y}`] = { agent: o.agent, thing: o.thing }; });
-const blocked = (x, y) => isWall(x, y) || Boolean(at[`${x},${y}`]);
-const agentAt = (x, y) => agents.find((a) => a.x === x && a.y === y);
-const isHome = (a) => a.x === a.home[0] && a.y === a.home[1];
-// Places worth a walk: coffee, both boards, the couch, the bike, the servers, and the open floor.
-const SPOTS = [[17, 3, 'Getting coffee'], [5, 2, 'Checking the roadmap'], [11, 2, 'Looking at the rider map'], [15, 15, 'Quick break'], [23, 13, 'Admiring your bike'], [21, 3, 'Checking the servers'],
-  [7, 7], [13, 7], [18, 8], [8, 12], [12, 15], [22, 8], [2, 12], [18, 12]];
-// Set to true to let agents take a short walk about every 10 minutes.
-const BREAKS = false;
-// Walks around anyone standing in the way.
-function route(from, to) {
-  const key = (x, y) => `${x},${y}`, came = new Map([[key(...from), null]]), queue = [from];
-  while (queue.length) {
-    const [x, y] = queue.shift();
-    if (x === to[0] && y === to[1]) { const path = []; for (let k = [x, y]; came.get(key(...k)); k = came.get(key(...k))) path.unshift(k); return path; }
-    for (const [dx, dy] of Object.values(DIRS)) { const nx = x + dx, ny = y + dy; if (!blocked(nx, ny) && !agentAt(nx, ny) && !(me.x === nx && me.y === ny) && !came.has(key(nx, ny))) { came.set(key(nx, ny), [x, y]); queue.push([nx, ny]); } }
-  }
-  return [];
-}
-function wander(a, dt) {
-  if (a.t < 1) { a.t = Math.min(1, a.t + dt / 330); if (a.t === 1) { a.fx = a.x; a.fy = a.y; } return; }
-  if (talk?.agent === a.id || chatWith === a.id) return;
-  if (!a.path.length) {
-    a.wait -= dt;
-    if (a.wait > 0) return;
-    // At the desk, with one short break about every 10 minutes.
-    const spot = isHome(a) ? SPOTS[Math.floor(Math.random() * SPOTS.length)] : null;
-    a.path = route([a.x, a.y], spot || a.home);
-    a.trip = spot ? spot[2] || 'Stretching my legs' : 'Back to my desk';
-    if (!a.path.length) a.wait = 1500; // No way through right now.
-    else a.wait = spot ? 4000 + Math.random() * 5000 : 540000 + Math.random() * 120000;
-    return;
-  }
-  const [nx, ny] = a.path[0];
-  a.dir = nx > a.x ? 'right' : nx < a.x ? 'left' : ny > a.y ? 'down' : 'up';
-  if (agentAt(nx, ny) || (me.x === nx && me.y === ny)) { a.stuck += dt; if (a.stuck > 1200) { a.stuck = 0; a.path = []; a.wait = 700 + Math.random() * 1500; } return; }
-  a.stuck = 0; a.path.shift(); a.x = nx; a.y = ny; a.t = 0; a.step ^= 1;
-  if (!a.path.length && nx === a.home[0] && ny === a.home[1]) a.dir = 'down';
-}
-
-const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
-const draw = {
-  desk(o, x, y, t) {
-    R('#14181d', x, y - 5, 48, 20); R('#c98f55', x + 1, y - 4, 46, 8); R('#dda66b', x + 1, y - 4, 46, 2); R('#8f5f33', x + 1, y + 4, 46, 10); R('#74492a', x + 23, y + 4, 2, 10);
-    R('#14181d', x + 4, y - 13, 16, 12); R(o.empty ? '#4b545f' : '#5b6673', x + 5, y - 12, 14, 9); if (!o.empty) R('#8cff00', x + 11, y - 9, 2, 2); R('#14181d', x + 10, y - 2, 4, 2);
-    if (o.empty) { R('#f7f9f2', x + 28, y - 9, 15, 8); R('#14181d', x + 30, y - 7, 11, 1); R('#14181d', x + 30, y - 5, 8, 1); return; }
-    R('#f5f6f8', x + 38, y - 4, 5, 5); R('#6b4a2b', x + 39, y - 3, 3, 1);
-    if (Math.floor(t / 500) % 2) R('#dfe5ec', x + 40, y - 8, 1, 2);
-    R('#f7f9f2', x + 28, y - 3, 7, 5); R('#9aa3ad', x + 29, y - 2, 5, 1); R('#9aa3ad', x + 29, y, 4, 1);
-  },
-  boss(o, x, y) {
-    R('#0b0e12', x, y - 6, 64, 21); R('#2b323b', x + 1, y - 5, 62, 9); R('#8cff00', x + 1, y + 3, 62, 1); R('#1b2027', x + 1, y + 4, 62, 10);
-    R('#8cff00', x + 27, y + 7, 3, 4); R('#f5f6f8', x + 32, y + 7, 3, 4);
-    [6, 26].forEach((d) => { R('#0b0e12', x + d, y - 16, 19, 13); R('#0f2c12', x + d + 1, y - 15, 17, 10); });
-    R('#8cff00', x + 8, y - 8, 3, 2); R('#8cff00', x + 12, y - 10, 3, 4); R('#8cff00', x + 16, y - 13, 3, 7); R('#4fc3ff', x + 29, y - 12, 12, 1); R('#4fc3ff', x + 29, y - 9, 8, 1);
-    R('#262d36', x + 50, y - 12, 10, 9); R('#4fc3ff', x + 51, y - 9, 8, 3); R('#8cff00', x + 54, y - 12, 2, 3);
-  },
-  board(o, x, y) {
-    R('#14181d', x, y - 12, 64, 25); R('#f7f9f2', x + 2, y - 10, 60, 21); R('#8a94a0', x + 2, y + 11, 60, 2);
-    [[6, 6], [18, 2], [31, 3], [44, -3], [54, -6]].forEach(([a, b], i, all) => { R('#2c7a00', x + a, y + b, 4, 4); if (i) R('#8cff00', x + all[i - 1][0] + 4, y + all[i - 1][1] + 1, a - all[i - 1][0] - 4, 1); });
-    R('#ff5a5a', x + 6, y - 7, 18, 2);
-  },
-  world(o, x, y, t) {
-    R('#14181d', x, y - 12, 64, 25); R('#0d2438', x + 2, y - 10, 60, 21);
-    [[5, -7, 14, 6], [9, -1, 6, 3], [13, 2, 6, 7], [28, -7, 8, 4], [28, -2, 9, 9], [37, -8, 18, 7], [42, -1, 6, 4], [48, 4, 9, 4]].forEach((r) => R('#2c5b43', x + r[0], y + r[1], r[2], r[3]));
-    R('#8cff00', x + 11, y - 2, 2, 2); const on = Math.floor(t / 350) % 2; [[46, 2], [48, 3], [50, 2]].forEach(([a, b]) => R(on ? '#d6ff9e' : '#8cff00', x + a, y + b, 2, 2));
-  },
-  coffee(o, x, y, t) { R('#14181d', x + 1, y - 10, 14, 24); R('#b23434', x + 2, y - 9, 12, 7); R('#4b545f', x + 2, y - 2, 12, 15); R('#14181d', x + 5, y - 1, 6, 5); R('#f5f6f8', x + 6, y + 1, 4, 3); R(Math.floor(t / 600) % 2 ? '#8cff00' : '#3d8000', x + 11, y - 7, 2, 2); },
-  server(o, x, y, t) { R('#0b0e12', x + 1, y - 16, 14, 30); R('#2b323b', x + 2, y - 15, 12, 28); for (let i = 0; i < 6; i++) { R('#14181d', x + 3, y - 13 + i * 4, 10, 3); R(Math.sin(t / 170 + i * 2 + o.x) > 0 ? '#8cff00' : '#244d00', x + 4, y - 12 + i * 4, 2, 1); R(Math.sin(t / 230 + i + o.x) > 0.3 ? '#4fc3ff' : '#173648', x + 8, y - 12 + i * 4, 2, 1); } },
-  bike(o, x, y) {
-    R('rgba(0,0,0,.35)', x + 2, y + 11, 44, 3);
-    [5, 33].forEach((d) => { R('#0b0e12', x + d + 1, y, 10, 12); R('#0b0e12', x + d, y + 1, 12, 10); R('#7a8592', x + d + 3, y + 3, 6, 6); R('#0b0e12', x + d + 5, y + 5, 2, 2); });
-    R('#14181d', x + 13, y - 1, 22, 9); R('#8cff00', x + 17, y - 5, 16, 7); R('#5fc400', x + 17, y, 14, 2); R('#14181d', x + 6, y - 5, 13, 4); R('#8cff00', x + 3, y - 7, 6, 3); R('#ff3b3b', x + 2, y - 5, 2, 2);
-    R('#8cff00', x + 32, y - 7, 8, 7); R('#4fc3ff', x + 34, y - 11, 5, 5); R('#14181d', x + 29, y - 9, 4, 2); R('#9aa3ad', x + 15, y + 6, 14, 2); R('#f5f6f8', x + 21, y - 3, 3, 3);
-  },
-  couch(o, x, y) { R('#14181d', x, y - 7, 48, 21); R('#2f5f9e', x + 1, y - 6, 46, 8); R('#3d78c4', x + 5, y + 1, 18, 8); R('#3d78c4', x + 25, y + 1, 18, 8); R('#24497a', x + 1, y, 4, 12); R('#24497a', x + 43, y, 4, 12); R('#1b3860', x + 5, y + 9, 38, 4); },
-  plant(o, x, y) { R('#14181d', x + 3, y + 3, 10, 11); R('#c9663a', x + 4, y + 4, 8, 9); R('#1d5c25', x + 3, y - 8, 10, 11); R('#2f8a3a', x + 1, y - 5, 5, 5); R('#2f8a3a', x + 9, y - 7, 6, 6); R('#59b866', x + 5, y - 9, 4, 5); },
-  door(o, x, y) { R('#0b0e12', x, y - 2, 32, 18); R('#5a7f99', x + 2, y, 13, 14); R('#5a7f99', x + 17, y, 13, 14); R('#a9d3ea', x + 4, y + 1, 3, 8); R('#a9d3ea', x + 19, y + 1, 3, 8); R('#8cff00', x + 8, y - 2, 16, 2); },
-};
-function floor(cx, cy) {
-  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-    const px = x * T - cx, py = y * T - cy;
-    if (px < -T || py < -T || px > canvas.width || py > canvas.height) continue;
-    if (isWall(x, y)) {
-      const back = y <= 1 && x > 0 && x < MAP_W - 1 && x !== 20;
-      R(back ? '#33404e' : '#1a2029', px, py, T, T);
-      if (back && y === 1) { R('#2a3541', px, py + 11, T, 3); R('#8cff00', px, py + 14, T, 2); }
-      if (!back) R('#242c37', px, py, T, 2);
-      continue;
-    }
-    if (x > 20 && y > 8) { R((x + y) % 2 ? '#59616b' : '#535b65', px, py, T, T); if (y === 9) R('#e8c22a', px, py, T, 2); }
-    else if (x > 20) { R('#46525f', px, py, T, T); R('#3e4954', px, py, T, 1); R('#3e4954', px, py, 1, T); }
-    else { R(y % 2 ? '#bd8853' : '#b9834f', px, py, T, T); R('#a97646', px, py + 15, T, 1); if ((x + (y % 3) * 2) % 5 === 0) R('#a97646', px, py, 1, T); }
-  }
-  R('#1d2a22', 7 * T - cx, 12 * T - cy, 6 * T, 2 * T - 6); R('#8cff00', 7 * T + 2 - cx, 12 * T + 2 - cy, 6 * T - 4, 1); R('#8cff00', 7 * T + 2 - cx, 14 * T - 9 - cy, 6 * T - 4, 1);
-  ctx.font = '8px Pixel, monospace'; ctx.fillStyle = '#f5f6f8'; ctx.fillText('RIDELINK', 8 * T - cx, 12 * T + 17 - cy);
-}
-
-// ---------- Playing ----------
-const me = { x: 10, y: 14, fx: 10, fy: 14, dir: 'up', t: 1, step: 0 };
-const held = [];
-let talk = null, chatWith = null, last = 0, muted = false, audio = null;
-function beep(f, d = 0.04) {
-  if (muted) return;
-  try { audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = 0.025; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + d); } catch { /* sound is optional */ }
-}
-const box = document.getElementById('box'), whoEl = document.getElementById('who'), textEl = document.getElementById('text'), moreEl = document.getElementById('more');
-const replyEl = document.getElementById('reply');
-function say(who, lines, agent = null) { talk = { who, lines, agent, i: 0, n: 0, clock: 0 }; replyEl.hidden = !agent; whoEl.textContent = who; textEl.textContent = ''; box.hidden = false; }
-function action() {
-  if (talk) {
-    const line = talk.lines[talk.i];
-    if (talk.n < line.length) { talk.n = line.length; return; }
-    talk.i += 1; talk.n = 0; beep(520);
-    if (talk.i >= talk.lines.length) { talk = null; box.hidden = true; }
-    return;
-  }
-  if (me.t < 1) return;
-  const [dx, dy] = DIRS[me.dir];
-  const greet = (a) => { a.seen = true; a.path = []; if (a.t === 1) a.dir = me.y < a.y ? 'up' : me.y > a.y ? 'down' : me.x < a.x ? 'left' : 'right'; beep(660); say(DATA.agents[a.id].name, unread.has(a.id) ? ['I wrote you back, boss. Hit REPLY to read it.', ...DATA.agents[a.id].lines] : DATA.agents[a.id].lines, a.id); };
-  const beside = agentAt(me.x + dx, me.y + dy);
-  if (beside) { greet(beside); return; }
-  let hit = at[`${me.x + dx},${me.y + dy}`];
-  // Things on the back wall are one row further up.
-  if (!hit && me.dir === 'up' && me.y === 2) hit = at[`${me.x},1`];
-  if (!hit) return;
-  beep(660);
-  if (hit.agent) { const a = agents.find((x) => x.id === hit.agent); if (isHome(a)) greet(a); else say('EMPTY CHAIR', [`${DATA.agents[a.id].name} is stretching their legs. Look around the office.`]); }
-  else { const [title, ...lines] = DATA.things[hit.thing]; say(title, lines); }
-}
-const KEYS = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right' };
-let run = false;
-const press = (d) => { if (!held.includes(d)) held.unshift(d); };
-const release = (d) => { const i = held.indexOf(d); if (i >= 0) held.splice(i, 1); };
-addEventListener('keydown', (e) => {
-  if (chatWith) { if (e.key === 'Escape') closeChat(); return; }
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  run = e.shiftKey;
-  if (KEYS[k]) { press(KEYS[k]); e.preventDefault(); }
-  else if (['Enter', ' ', 'z'].includes(k)) { if (!e.repeat) action(); e.preventDefault(); }
-  else if (k === 'r' && talk?.agent) { openChat(talk.agent); e.preventDefault(); }
-  else if (k === 'c') { openChat(chatLast); e.preventDefault(); }
-  else if (k === 'm') muted = !muted;
-});
-addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; run = e.shiftKey; if (KEYS[k]) release(KEYS[k]); });
-addEventListener('blur', () => { held.length = 0; });
-document.querySelectorAll('#pad [data-d]').forEach((b) => { b.addEventListener('pointerdown', () => press(b.dataset.d)); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => release(b.dataset.d))); });
-document.getElementById('a').addEventListener('pointerdown', action);
-document.getElementById('stage').addEventListener('pointerdown', (e) => { if (talk && e.target !== replyEl && e.target !== chatOpenEl) action(); });
-
-// ---------- Chat ----------
-const chatEl = document.getElementById('chat'), logEl = document.getElementById('log'), inputEl = document.getElementById('chatText'), sendEl = document.getElementById('chatSend');
-const chatOpenEl = document.getElementById('chatOpen'), tabsEl = document.getElementById('chatTabs');
-let chatLast = agents.find((a) => DATA.agents[a.id].alert)?.id || agents[0].id;
-const unread = new Set();
-const tabs = new Map(agents.map((a) => { const b = document.createElement('button'); b.type = 'button'; b.addEventListener('click', () => openChat(a.id)); tabsEl.append(b); return [a.id, b]; }));
-const title = (id) => DATA.agents[id].name.toLowerCase().replace(/^(qa|.)/, (c) => c.toUpperCase());
-function showUnread() {
-  chatOpenEl.textContent = unread.size ? `CHAT (${unread.size})` : 'CHAT';
-  tabs.forEach((b, id) => { b.textContent = title(id) + (unread.has(id) ? ' (new)' : ''); b.className = id === chatWith ? 'on' : ''; });
-}
-let messages = [];
-const seenIds = JSON.parse(localStorage.getItem('office_seen') || '{}');
-const newest = (id) => messages.filter((m) => m.agent === id && m.author === 'agent').at(-1)?.id || 0;
-async function refreshChat() {
-  if (!chatApi) return;
-  try { messages = await chatApi.load(); } catch { return; }
-  agents.forEach((a) => { if (newest(a.id) > (seenIds[a.id] || 0) && chatWith !== a.id) { if (!unread.has(a.id)) a.seen = false; unread.add(a.id); } });
-  if (chatWith) showLog();
-  showUnread();
-}
-function showLog(note) {
-  const thread = messages.filter((m) => m.agent === chatWith);
-  // Start with what the agent is saying in the office, so there is something to answer.
-  const said = { body: DATA.agents[chatWith].lines.join(' '), author: 'agent' };
-  logEl.replaceChildren(...[said, ...thread].map((m) => { const p = document.createElement('p'); p.textContent = m.body; if (m.author === 'owner') p.className = 'me'; return p; }));
-  const waiting = thread.at(-1)?.author === 'owner';
-  const small = document.createElement('small');
-  small.textContent = note || (waiting ? 'Sent. To get an answer, say "check the office" in Claude Code.' : '');
-  if (small.textContent) logEl.append(small);
-  logEl.scrollTop = logEl.scrollHeight;
-  if (newest(chatWith)) { seenIds[chatWith] = newest(chatWith); localStorage.setItem('office_seen', JSON.stringify(seenIds)); }
-  unread.delete(chatWith);
-  showUnread();
-}
-function openChat(id) { talk = null; box.hidden = true; held.length = 0; chatWith = chatLast = id; document.getElementById('chatWho').textContent = DATA.agents[id].name; chatEl.hidden = false; document.getElementById('chatForm').hidden = !chatApi; document.getElementById('goOnline').hidden = Boolean(chatApi); showLog(); inputEl.focus(); refreshChat(); }
-function closeChat() { chatWith = null; chatEl.hidden = true; inputEl.blur(); }
-chatOpenEl.addEventListener('click', () => openChat(chatLast));
-replyEl.addEventListener('click', () => { if (talk?.agent) openChat(talk.agent); });
-document.getElementById('chatClose').addEventListener('click', closeChat);
-document.getElementById('chatForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const body = inputEl.value.trim(), to = chatWith;
-  if (!body || !chatApi) return;
-  sendEl.disabled = true;
-  try { await chatApi.send(to, body); inputEl.value = ''; await refreshChat(); } catch { showLog('That did not send. Please try again.'); } finally { sendEl.disabled = false; inputEl.focus(); }
-});
-showUnread(); refreshChat(); setInterval(refreshChat, 30000);
-// Keeps the message box above a phone's keyboard.
-const fitChat = () => { const v = window.visualViewport; if (v) { document.documentElement.style.setProperty('--vv', `${v.height}px`); document.documentElement.style.setProperty('--vv-top', `${v.offsetTop}px`); } };
-window.visualViewport?.addEventListener('resize', fitChat); window.visualViewport?.addEventListener('scroll', fitChat); fitChat();
-
-function update(dt) {
-  if (BREAKS) agents.forEach((a) => wander(a, dt));
-  if (talk) {
-    const line = talk.lines[talk.i];
-    talk.clock += dt;
-    while (talk.clock > 24 && talk.n < line.length) { talk.clock -= 24; talk.n += 1; if (talk.n % 3 === 0) beep(340, 0.015); }
-    if (talk.n >= line.length) talk.clock = 0;
-    textEl.textContent = line.slice(0, talk.n);
-    moreEl.style.visibility = talk.n >= line.length ? 'visible' : 'hidden';
-  }
-  if (me.t < 1) { me.t = Math.min(1, me.t + dt / (run ? 105 : 185)); if (me.t < 1) return; me.fx = me.x; me.fy = me.y; }
-  if (talk || chatWith || !held.length) return;
-  me.dir = held[0];
-  const [dx, dy] = DIRS[me.dir];
-  if (blocked(me.x + dx, me.y + dy) || agentAt(me.x + dx, me.y + dy)) return;
-  me.x += dx; me.y += dy; me.t = 0; me.step ^= 1;
-}
-function render(t) {
-  const px = (me.fx + (me.x - me.fx) * me.t) * T, py = (me.fy + (me.y - me.fy) * me.t) * T;
-  const cx = Math.round(Math.max(0, Math.min(MAP_W * T - canvas.width, px + 8 - canvas.width / 2)));
-  const cy = Math.round(Math.max(0, Math.min(MAP_H * T - canvas.height, py + 8 - canvas.height / 2)));
-  floor(cx, cy);
-  const items = objects.map((o) => ({ base: o.y * T + (o.y <= 1 ? 0 : 14), go: () => draw[o.k](o, o.x * T - cx, o.y * T - cy, t) }));
-  const person = (look, x, y, dir, frame) => { R('rgba(0,0,0,.28)', x + 3 - cx, y + 13 - cy, 10, 3); ctx.drawImage(sprite(look, dir, frame), Math.round(x - cx), Math.round(y - 7 - cy)); };
-  agents.forEach((a, i) => { const ax = (a.fx + (a.x - a.fx) * a.t) * T, ay = (a.fy + (a.y - a.fy) * a.t) * T; items.push({ base: ay + 14, go: () => {
-    const bob = a.t === 1 && Math.sin(t / 420 + i * 1.7) > 0.6 ? 1 : 0;
-    person(a.look, ax, ay - bob, a.dir, a.t > 0.15 && a.t < 0.85 ? 1 + a.step : 0);
-    if ((DATA.agents[a.id].alert || unread.has(a.id)) && !a.seen) { const h = Math.floor(t / 300) % 2, bx = ax - cx, by = ay - h - cy; R('#14181d', bx + 4, by - 20, 8, 11); R(unread.has(a.id) ? '#8cff00' : '#ffe14d', bx + 5, by - 19, 6, 9); R('#14181d', bx + 7, by - 18, 2, 4); R('#14181d', bx + 7, by - 13, 2, 2); }
-  } }); });
-  items.push({ base: py + 14.5, go: () => person(ME, px, py, me.dir, me.t < 1 && me.t > 0.15 && me.t < 0.85 ? 1 + me.step : 0) });
-  items.sort((a, b) => a.base - b.base).forEach((i) => i.go());
-  placeBubbles(cx, cy);
-}
-// What each agent is up to: `now` from the last report at the desk, or the errand they are on.
-const bubbles = new Map(agents.map((a) => { const el = document.createElement('div'); el.className = 'bubble'; document.getElementById('bubbles').append(el); return [a.id, el]; }));
-function doing(a) {
-  if (unread.has(a.id)) return 'I wrote you back!';
-  if (messages.filter((m) => m.agent === a.id).at(-1)?.author === 'owner') return 'Got your message';
-  return isHome(a) && a.t === 1 ? DATA.agents[a.id].now : a.trip;
-}
-function placeBubbles(cx, cy) {
-  const scale = canvas.clientWidth / canvas.width, placed = [];
-  agents.forEach((a) => {
-    const el = bubbles.get(a.id), x = (a.fx + (a.x - a.fx) * a.t) * T + 8 - cx, y = (a.fy + (a.y - a.fy) * a.t) * T - cy;
-    const text = doing(a), hidden = !text || Boolean(chatWith) || talk?.agent === a.id || x < 0 || x > canvas.width || y < 0 || y > canvas.height + 8;
-    el.style.display = hidden ? 'none' : '';
-    if (hidden) return;
-    if (el.textContent !== text) el.textContent = text;
-    const marked = (DATA.agents[a.id].alert || unread.has(a.id)) && !a.seen;
-    // Keep the whole bubble on screen, and stack it above any bubble it would cover.
-    const w = el.offsetWidth, h = el.offsetHeight, middle = x * scale;
-    const left = Math.max(4, Math.min(canvas.clientWidth - w - 4, middle - w / 2));
-    let top = (y - (marked ? 24 : 9)) * scale - 6 - h;
-    for (let tries = 0; tries < agents.length; tries++) {
-      const under = placed.find((p) => left < p.left + p.w && left + w > p.left && top < p.top + p.h + 6 && top + h + 6 > p.top);
-      if (!under) break;
-      top = under.top - h - 8;
-    }
-    // No room at the top edge: skip this one instead of covering another.
-    if (top < 2) {
-      top = 2;
-      if (placed.some((p) => left < p.left + p.w && left + w > p.left && top < p.top + p.h && top + h > p.top)) { el.style.visibility = 'hidden'; return; }
-    }
-    el.style.visibility = '';
-    placed.push({ left, top, w, h });
-    el.style.setProperty('--tail', `${Math.round(Math.max(12 - w / 2, Math.min(w / 2 - 12, middle - left - w / 2)))}px`);
-    el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
-  });
-}
-function fit() {
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  const s = Math.max(1, Math.min(innerWidth / canvas.width, (coarse ? innerHeight - 260 : innerHeight - 24) / canvas.height));
-  const scale = coarse ? s : Math.max(1, Math.floor(s * 2) / 2);
-  canvas.style.width = `${canvas.width * scale}px`; canvas.style.height = `${canvas.height * scale}px`;
-  document.documentElement.style.setProperty('--px', scale);
-}
-document.getElementById('hud').innerHTML = `<b>RIDELINK HQ</b> ${DATA.riders.toLocaleString()} riders, ${DATA.updated}`;
-addEventListener('resize', fit); fit();
-window.__office = { me, agents, SPOTS, route, isHome, objects, blocked, at, MAP_W, MAP_H, talking: () => Boolean(talk) };
-say('RIDELINK HQ', ['Welcome in, boss! Walk with the arrow keys. Hold Shift to run.', 'Press Enter to talk to someone. To send a message, hit the green CHAT button.']);
-(function loop(t) { const dt = Math.min(50, t - last); last = t; update(dt); render(t); requestAnimationFrame(loop); })(0);
-}
+// A copy saved on a computer can't load the 3D parts or chat, so go to the real one.
+if (location.protocol === 'file:') location.href = 'https://ride-link.app/office';
 </script>
 <script type="module">
-// On ride-link.app the content comes from get_hq_office(), which only
-// answers the owner's account. This page's code is public; the content is
-// not. Opened as a local file, it reads office-data.js instead.
-const enter = (data, chatApi) => { document.body.classList.add('in'); openOffice(data, chatApi); };
+// Content comes from get_hq_office(), which only answers the owner's
+// account. This page's code is public; the content is not.
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+// Same public key as hq.html. Same site, so a dashboard sign-in carries over.
+const supabase = createClient('https://pzlchlsioqetkaebynoo.supabase.co', 'sb_publishable_jM9S9mIfIkSYYx5sJSXNDQ_-4TX8Hgh');
+const form = document.getElementById('login'), errorEl = document.getElementById('loginError'), button = document.getElementById('loginButton'), loading = document.getElementById('loading');
+const showLogin = (message = '') => { loading.hidden = true; form.hidden = false; errorEl.textContent = message; };
+const call = async (name, args) => { const { data, error } = await supabase.rpc(name, args); if (error) throw error; return data; };
 
-if (location.protocol === 'file:') {
-  const script = document.createElement('script');
-  script.src = 'office-data.js';
-  script.onload = () => enter(window.OFFICE);
-  document.body.append(script);
-} else {
-  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-  // Same public key as hq.html. Same site, so a dashboard sign-in carries over.
-  const supabase = createClient('https://pzlchlsioqetkaebynoo.supabase.co', 'sb_publishable_jM9S9mIfIkSYYx5sJSXNDQ_-4TX8Hgh');
-  const form = document.getElementById('login'), errorEl = document.getElementById('loginError'), button = document.getElementById('loginButton');
-  const showLogin = (message = '') => { form.hidden = false; errorEl.textContent = message; };
-
-  const load = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return showLogin();
-    const { data, error } = await supabase.rpc('get_hq_office');
-    if (error) return showLogin('Could not load the office. Please try again.');
-    if (!data) { await supabase.auth.signOut(); return showLogin('This account can\'t enter the office.'); }
-    const call = async (name, args) => { const { data: rows, error: problem } = await supabase.rpc(name, args); if (problem) throw problem; return rows; };
-    enter(data, {
+async function load() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return showLogin();
+  form.hidden = true; loading.hidden = false;
+  let data;
+  try { data = await call('get_hq_office'); } catch { return showLogin('Could not load the office. Please try again.'); }
+  if (!data) { await supabase.auth.signOut(); return showLogin('This account can\'t enter the office.'); }
+  try {
+    const { openOffice } = await import('./office3d/game.js');
+    document.body.classList.add('in');
+    openOffice(data, {
       load: () => call('get_hq_office_messages'),
       send: (agent, body) => call('send_hq_office_message', { target_agent: agent, message_body: body }),
     });
-  };
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    button.disabled = true; errorEl.textContent = '';
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value });
-      if (error) showLogin(error.message); else await load();
-    } finally { button.disabled = false; }
-  });
-  await load();
+    loading.hidden = true;
+  } catch (error) {
+    console.error('[office]', error);
+    document.body.classList.remove('in');
+    loading.textContent = 'The 3D office could not start here. Try updating your browser or using another device.';
+  }
 }
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  button.disabled = true; errorEl.textContent = '';
+  try {
+    const { error } = await supabase.auth.signInWithPassword({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value });
+    if (error) showLogin(error.message); else await load();
+  } finally { button.disabled = false; }
+});
+load();
 </script>
 </body>
 </html>
