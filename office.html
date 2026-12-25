@@ -168,12 +168,15 @@ const isHome = (a) => a.x === a.home[0] && a.y === a.home[1];
 // Places worth a walk: coffee, both boards, the couch, the bike, the servers, and the open floor.
 const SPOTS = [[17, 3, 'Getting coffee'], [5, 2, 'Checking the roadmap'], [11, 2, 'Looking at the rider map'], [15, 15, 'Quick break'], [23, 13, 'Admiring your bike'], [21, 3, 'Checking the servers'],
   [7, 7], [13, 7], [18, 8], [8, 12], [12, 15], [22, 8], [2, 12], [18, 12]];
+// Set to true to let agents take a short walk about every 10 minutes.
+const BREAKS = false;
+// Walks around anyone standing in the way.
 function route(from, to) {
   const key = (x, y) => `${x},${y}`, came = new Map([[key(...from), null]]), queue = [from];
   while (queue.length) {
     const [x, y] = queue.shift();
     if (x === to[0] && y === to[1]) { const path = []; for (let k = [x, y]; came.get(key(...k)); k = came.get(key(...k))) path.unshift(k); return path; }
-    for (const [dx, dy] of Object.values(DIRS)) { const nx = x + dx, ny = y + dy; if (!blocked(nx, ny) && !came.has(key(nx, ny))) { came.set(key(nx, ny), [x, y]); queue.push([nx, ny]); } }
+    for (const [dx, dy] of Object.values(DIRS)) { const nx = x + dx, ny = y + dy; if (!blocked(nx, ny) && !agentAt(nx, ny) && !(me.x === nx && me.y === ny) && !came.has(key(nx, ny))) { came.set(key(nx, ny), [x, y]); queue.push([nx, ny]); } }
   }
   return [];
 }
@@ -187,7 +190,8 @@ function wander(a, dt) {
     const spot = isHome(a) ? SPOTS[Math.floor(Math.random() * SPOTS.length)] : null;
     a.path = route([a.x, a.y], spot || a.home);
     a.trip = spot ? spot[2] || 'Stretching my legs' : 'Back to my desk';
-    a.wait = isHome(a) ? 4000 + Math.random() * 5000 : 540000 + Math.random() * 120000;
+    if (!a.path.length) a.wait = 1500; // No way through right now.
+    else a.wait = spot ? 4000 + Math.random() * 5000 : 540000 + Math.random() * 120000;
     return;
   }
   const [nx, ny] = a.path[0];
@@ -360,7 +364,7 @@ const fitChat = () => { const v = window.visualViewport; if (v) { document.docum
 window.visualViewport?.addEventListener('resize', fitChat); window.visualViewport?.addEventListener('scroll', fitChat); fitChat();
 
 function update(dt) {
-  agents.forEach((a) => wander(a, dt));
+  if (BREAKS) agents.forEach((a) => wander(a, dt));
   if (talk) {
     const line = talk.lines[talk.i];
     talk.clock += dt;
