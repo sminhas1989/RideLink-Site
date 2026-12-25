@@ -2,7 +2,7 @@
 // "See you at the redline" on the back, leather pants with knee sliders,
 // black and orange gloves, white and red race boots. Faces +z.
 import * as THREE from 'three';
-import { add, box, drawn, outline, toon } from './kit.js';
+import { NIGHT, add, box, drawn, outline, toon } from './kit.js';
 import { body, capsule } from './people.js';
 
 const RED = '#e8202c';
@@ -25,7 +25,20 @@ function curved(parent, material, radius, height, arc, y, back) {
 }
 
 export function makeRider() {
-  const hoodie = toon(0x41454f), rib = toon(0x2d3038), leather = toon(0x31353f), shellBlack = toon(0x4b505b), black = toon(0x23262d);
+  const either = (day, night, look, extra) => (NIGHT ? toon(night, extra, look) : toon(day));
+  // Night only: woven cloth and leather grain
+  const grain = (size, cells) => {
+    const map = drawn(size, size, (g, w, h) => {
+      const image = g.createImageData(w, h);
+      for (let i = 0; i < image.data.length; i += 4) { const v = 90 + Math.random() * 165; image.data.set([v, v, v, 255], i); }
+      g.putImageData(image, 0, 0);
+    });
+    map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(cells, cells);
+    return map;
+  };
+  const weave = NIGHT ? { bumpMap: grain(128, 3), bumpScale: 1.2 } : null, hide = NIGHT ? { bumpMap: grain(64, 1.6), bumpScale: 0.7 } : null;
+  const hoodie = either(0x41454f, 0x2b2d35, { roughness: 0.82, metalness: 0 }, weave), rib = either(0x2d3038, 0x1c1d23, { roughness: 0.85, metalness: 0 }, weave), leather = either(0x31353f, 0x1e2026, { roughness: 0.36, metalness: 0.1 }, hide);
+  const shellBlack = either(0x4b505b, 0x202228, { roughness: 0.34, metalness: 0.3 }), black = either(0x23262d, 0x0b0c0e, { roughness: 0.3 });
   const white = toon(0xf0f1f4), red = toon(0xe8202c), orange = toon(0xff6a13);
   const p = body({ jacket: hoodie, trim: rib, pants: leather, boots: black, gloves: black });
 
@@ -109,10 +122,12 @@ export function makeRider() {
     g.fillStyle = down; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(130, 26); g.lineTo(236, 26); g.lineTo(206, 74); g.lineTo(118, 74); g.fill();
   });
-  const visor = add(helmet, new THREE.SphereGeometry(0.2195, 34, 16, Math.PI * 0.1, Math.PI * 0.8, Math.PI * 0.395, Math.PI * 0.235), new THREE.MeshStandardMaterial({ map: fire, emissiveMap: fire, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.12, metalness: 0.35 }), 0, 0.185, 0.004);
+  const visor = add(helmet, new THREE.SphereGeometry(0.2195, 34, 16, Math.PI * 0.1, Math.PI * 0.8, Math.PI * 0.395, Math.PI * 0.235), new THREE.MeshStandardMaterial({ map: fire, emissiveMap: fire, emissive: 0xffffff, emissiveIntensity: NIGHT ? 1.5 : 0.5, roughness: 0.12, metalness: 0.35 }), 0, 0.185, 0.004);
   visor.scale.set(0.98, 1.05, 1.13);
   visor.userData.plain = true;
   outline(p.group);
+  // Leaner and taller at night, closer to a real rider
+  if (NIGHT) { p.group.scale.set(0.98, 1.1, 0.98); p.head.scale.set(0.82, 0.76, 0.82); }
 
   let phase = 0, gait = 0;
   p.animate = (dt, speed, t) => {

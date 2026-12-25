@@ -1,6 +1,6 @@
 // The body everyone shares, the robot crew, and the bike. People face +z.
 import * as THREE from 'three';
-import { LIME, add, box, drawn, glow, outline, shiny, toon } from './kit.js';
+import { LIME, NIGHT, add, box, drawn, glow, outline, shiny, toon } from './kit.js';
 
 export const capsule = (r, l) => new THREE.CapsuleGeometry(r, l, 6, 14);
 
@@ -45,9 +45,10 @@ export function body({ jacket, trim, pants, boots, gloves }) {
 }
 
 export function makeRobot(color) {
-  const white = toon(0xeef2f6), dark = toon(0x2a313c);
-  const jacket = toon(color);
-  const p = body({ jacket, trim: white, pants: toon(0x4d5868), boots: toon(0x2a313c), gloves: white });
+  const white = toon(NIGHT ? 0xaab2bd : 0xeef2f6, undefined, { metalness: 0.85, roughness: 0.3 }), dark = toon(NIGHT ? 0x101216 : 0x2a313c);
+  const jacket = toon(color, undefined, { metalness: 0.55, roughness: 0.32 });
+  if (NIGHT) jacket.color.multiplyScalar(0.62);
+  const p = body({ jacket, trim: white, pants: toon(NIGHT ? 0x22252b : 0x4d5868), boots: toon(0x2a313c), gloves: white });
   box(p.chest, 0.1, 0.26, 0.03, white, 0, 0.3, 0.145, 0.014);
   box(p.chest, 0.028, 0.16, 0.02, toon(0x1b2028), 0, 0.32, 0.165, 0.009);
   box(p.head, 0.46, 0.37, 0.38, white, 0, 0.2, 0, 0.13);
@@ -66,6 +67,7 @@ export function makeRobot(color) {
   screen.userData.plain = true;
   const glass = add(p.head, new THREE.PlaneGeometry(0.345, 0.235), new THREE.MeshBasicMaterial({ map: face, toneMapped: false }), 0, 0.2, 0.2025, false);
   glass.userData.plain = true;
+  if (NIGHT) glass.material.color.setScalar(1.7);
   for (const side of [-1, 1]) {
     const ear = add(p.head, new THREE.CylinderGeometry(0.085, 0.085, 0.05, 20), jacket, side * 0.24, 0.2, 0);
     ear.rotation.z = Math.PI / 2;
@@ -101,7 +103,7 @@ export function makeRobot(color) {
 // A sportbike facing +x.
 export function makeBike() {
   const bike = new THREE.Group();
-  const lime = toon(LIME), black = toon(0x1c2027), grey = shiny(0x8d97a3), dark = toon(0x2d333d);
+  const lime = toon(NIGHT ? 0x5fb800 : LIME, undefined, { metalness: 0.4, roughness: 0.18 }), black = toon(NIGHT ? 0x0d0e11 : 0x1c2027), grey = shiny(0x8d97a3), dark = toon(0x2d333d);
   const plate = (points, depth, material, bevel = 0.035) => {
     const shape = new THREE.Shape();
     points.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));

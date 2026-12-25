@@ -1,6 +1,7 @@
 // The office: one unit is one metre, x runs east and z runs south.
 import * as THREE from 'three';
-import { LIME, add, box, drawn, glow, shiny, toon } from './kit.js';
+import { LIME, NIGHT, add, box, drawn, glow, shiny, toon } from './kit.js';
+import { buildHall } from './night.js';
 import { makeBike } from './people.js';
 
 export const BOUNDS = { x1: 1, x2: 26, z1: 1.5, z2: 17 };
@@ -8,7 +9,7 @@ export const DESKS = {
   'mobile-dev': [4.5, 5], 'backend-dev': [10.5, 5], 'qa-tester': [16.5, 5],
   'code-reviewer': [4.5, 10], marketing: [10.5, 10], support: [16.5, 10], operations: [23.5, 5.4],
 };
-const HEIGHT = 4;
+const HEIGHT = NIGHT ? 7 : 4;
 
 const planks = () => {
   const texture = drawn(1024, 1024, (g, w, h) => {
@@ -51,41 +52,45 @@ export function buildWorld(scene) {
   const solids = [], ticks = [], things = [];
   const solid = (x, z, w, d) => solids.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2 });
   const thing = (id, x, z, reach = 1.5) => things.push({ id, x, z, reach });
-  const wood = toon(0xf0ddc3), woodDark = toon(0x4a5261), metal = toon(0x39414d), white = toon(0xf4f1ea), cream = toon(0xffffff), limeGlow = glow(LIME), black = toon(0x2a2f38);
+  const either = (day, night, look) => (NIGHT ? toon(night, undefined, look) : toon(day));
+  const wood = either(0xf0ddc3, 0x4a2415, { roughness: 0.28 }), woodDark = either(0x4a5261, 0x20120c, { roughness: 0.4 }), metal = either(0x39414d, 0x24262b, { roughness: 0.35, metalness: 0.9 }), white = either(0xf4f1ea, 0x99958c), cream = either(0xffffff, 0x2e1610, { roughness: 0.35 }), limeGlow = glow(LIME), black = either(0x2a2f38, 0x0e0f12, { roughness: 0.35 });
 
   // ---------- Shell ----------
   const flat = (w, h, material, x, y, z, rx = 0, ry = 0) => { const m = add(scene, new THREE.PlaneGeometry(w, h), material, x, y, z, false); m.rotation.set(rx, ry, 0); return m; };
   const wide = BOUNDS.x2 - BOUNDS.x1, deep = BOUNDS.z2 - BOUNDS.z1, midZ = (BOUNDS.z1 + BOUNDS.z2) / 2;
-  const boards = planks(); boards.repeat.set(5, 4);
-  flat(19, deep, new THREE.MeshToonMaterial({ map: boards, gradientMap: wood.gradientMap }), 10.5, 0, midZ, -Math.PI / 2);
   const tiles = drawn(256, 256, (g, w, h) => { g.fillStyle = '#7d8896'; g.fillRect(0, 0, w, h); g.fillStyle = '#87929f'; g.fillRect(4, 4, w - 8, h - 8); });
   tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(6, deep);
-  flat(6, deep, new THREE.MeshToonMaterial({ map: tiles, gradientMap: wood.gradientMap }), 23, 0, midZ, -Math.PI / 2);
+  flat(6, deep, toon(NIGHT ? 0x5a5f6c : 0xffffff, { map: tiles }, { roughness: 0.32 }), 23, 0, midZ, -Math.PI / 2);
   // Walls face inward only, so the camera can look in from outside.
-  const wall = toon(0xf3f5f8), accent = toon(0x46536b);
-  flat(19, HEIGHT, wall, 10.5, HEIGHT / 2, BOUNDS.z1);
-  flat(6, HEIGHT, accent, 23, HEIGHT / 2, BOUNDS.z1);
-  flat(wide, HEIGHT, wall, 13.5, HEIGHT / 2, BOUNDS.z2, 0, Math.PI);
-  flat(deep, HEIGHT, wall, BOUNDS.x1, HEIGHT / 2, midZ, 0, Math.PI / 2);
-  flat(deep, HEIGHT, accent, BOUNDS.x2, HEIGHT / 2, midZ, 0, -Math.PI / 2);
-  flat(wide, deep, toon(0xe9edf3), 13.5, HEIGHT, midZ, Math.PI / 2);
-  for (const [w, x, z, ry] of [[wide, 13.5, BOUNDS.z1 + 0.02, 0], [deep, BOUNDS.x1 + 0.02, midZ, Math.PI / 2], [deep, BOUNDS.x2 - 0.02, midZ, -Math.PI / 2]]) {
-    flat(w, 0.16, woodDark, x, 0.08, z, 0, ry);
-    flat(w, 0.05, limeGlow, x, HEIGHT - 0.35, z, 0, ry);
-  }
-  for (let x = 3; x < 26; x += 4) { const beam = box(scene, 0.18, 0.2, deep, woodDark, x, HEIGHT - 0.1, midZ, 0.03); beam.castShadow = false; }
+  const wall = toon(0xf3f5f8), accent = either(0x46536b, 0x1a1b20, { roughness: 0.4, metalness: 0.6 });
+  const hall = NIGHT ? buildHall(scene, { B: BOUNDS, HEIGHT, ticks }) : null;
+  if (!NIGHT) {
+    const boards = planks(); boards.repeat.set(5, 4);
+    flat(19, deep, toon(0xffffff, { map: boards }), 10.5, 0, midZ, -Math.PI / 2);
+    flat(19, HEIGHT, wall, 10.5, HEIGHT / 2, BOUNDS.z1);
+    flat(6, HEIGHT, accent, 23, HEIGHT / 2, BOUNDS.z1);
+    flat(wide, HEIGHT, wall, 13.5, HEIGHT / 2, BOUNDS.z2, 0, Math.PI);
+    flat(deep, HEIGHT, wall, BOUNDS.x1, HEIGHT / 2, midZ, 0, Math.PI / 2);
+    flat(deep, HEIGHT, accent, BOUNDS.x2, HEIGHT / 2, midZ, 0, -Math.PI / 2);
+    flat(wide, deep, toon(0xe9edf3), 13.5, HEIGHT, midZ, Math.PI / 2);
+    for (const [w, x, z, ry] of [[wide, 13.5, BOUNDS.z1 + 0.02, 0], [deep, BOUNDS.x1 + 0.02, midZ, Math.PI / 2], [deep, BOUNDS.x2 - 0.02, midZ, -Math.PI / 2]]) {
+      flat(w, 0.16, woodDark, x, 0.08, z, 0, ry);
+      flat(w, 0.05, limeGlow, x, HEIGHT - 0.35, z, 0, ry);
+    }
+    for (let x = 3; x < 26; x += 4) { const beam = box(scene, 0.18, 0.2, deep, woodDark, x, HEIGHT - 0.1, midZ, 0.03); beam.castShadow = false; }
 
-  // Windows on the west wall and one by the coffee
-  const view = skyline();
-  const windowAt = (x, z, w, ry, from, part) => {
-    const map = view.clone(); map.offset.x = from; map.repeat.x = part; map.needsUpdate = true;
-    const group = new THREE.Group(); group.position.set(x, 1.95, z); group.rotation.y = ry; scene.add(group);
-    const pane = add(group, new THREE.PlaneGeometry(w, 2.3), new THREE.MeshBasicMaterial({ map, toneMapped: false }), 0, 0, 0.03, false); pane.receiveShadow = false;
-    for (const [bw, bh, bx, by] of [[w + 0.2, 0.12, 0, 1.18], [w + 0.2, 0.14, 0, -1.18], [0.12, 2.4, -w / 2, 0], [0.12, 2.4, w / 2, 0], [0.07, 2.3, -w / 6, 0], [0.07, 2.3, w / 6, 0]]) box(group, bw, bh, 0.1, white, bx, by, 0.05, 0.02).castShadow = false;
-  };
-  windowAt(BOUNDS.x1, 5, 4.6, Math.PI / 2, 0.05, 0.3);
-  windowAt(BOUNDS.x1, 11.4, 5.4, Math.PI / 2, 0.36, 0.34);
-  windowAt(15.3, BOUNDS.z1, 2.6, 0, 0.6, 0.2);
+    // Windows on the west wall and one by the coffee
+    const view = skyline();
+    const windowAt = (x, z, w, ry, from, part) => {
+      const map = view.clone(); map.offset.x = from; map.repeat.x = part; map.needsUpdate = true;
+      const group = new THREE.Group(); group.position.set(x, 1.95, z); group.rotation.y = ry; scene.add(group);
+      const pane = add(group, new THREE.PlaneGeometry(w, 2.3), new THREE.MeshBasicMaterial({ map, toneMapped: false }), 0, 0, 0.03, false); pane.receiveShadow = false;
+      for (const [bw, bh, bx, by] of [[w + 0.2, 0.12, 0, 1.18], [w + 0.2, 0.14, 0, -1.18], [0.12, 2.4, -w / 2, 0], [0.12, 2.4, w / 2, 0], [0.07, 2.3, -w / 6, 0], [0.07, 2.3, w / 6, 0]]) box(group, bw, bh, 0.1, white, bx, by, 0.05, 0.02).castShadow = false;
+    };
+    windowAt(BOUNDS.x1, 5, 4.6, Math.PI / 2, 0.05, 0.3);
+    windowAt(BOUNDS.x1, 11.4, 5.4, Math.PI / 2, 0.36, 0.34);
+    windowAt(15.3, BOUNDS.z1, 2.6, 0, 0.6, 0.2);
+  }
 
   // Glass partition to the server room and garage, with two doorways
   const glass = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.2, roughness: 0.05, depthWrite: false });
@@ -121,16 +126,17 @@ export function buildWorld(scene) {
     const papers = box(desk, 0.24, 0.012, 0.32, white, 0.92, 0.795, -0.02, 0.005); papers.rotation.y = 0.25;
     if (id === 'support') {
       const sign = drawn(256, 96, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#23272f'; g.font = '700 40px sans-serif'; g.textAlign = 'center'; g.fillText('RESERVED', w / 2, 62); });
-      const card = add(desk, new THREE.PlaneGeometry(0.4, 0.15), new THREE.MeshToonMaterial({ map: sign, side: THREE.DoubleSide }), 0.5, 0.87, 0.3); card.rotation.x = -0.25;
+      const card = add(desk, new THREE.PlaneGeometry(0.4, 0.15), toon(0xffffff, { map: sign, side: THREE.DoubleSide }), 0.5, 0.87, 0.3); card.rotation.x = -0.25;
     }
     // Chair
     const chair = new THREE.Group(); chair.position.set(0, 0, -1); desk.add(chair);
     box(chair, 0.5, 0.09, 0.48, black, 0, 0.43, 0, 0.04); const back = box(chair, 0.46, 0.55, 0.07, toon(colors[id]), 0, 0.78, -0.25, 0.034); back.rotation.x = -0.1;
     add(chair, new THREE.CylinderGeometry(0.03, 0.03, 0.34, 10), metal, 0, 0.22, 0); for (let i = 0; i < 5; i++) { const foot = box(chair, 0.3, 0.035, 0.05, metal, Math.cos(i * 1.257) * 0.14, 0.05, Math.sin(i * 1.257) * 0.14, 0.014); foot.rotation.y = -i * 1.257; }
     solid(x, z - 0.35, 2.5, 1.75);
-    // Lamp above
+    // Lamp above. At night the candles do this job.
+    if (NIGHT) continue;
     add(scene, new THREE.CylinderGeometry(0.008, 0.008, 1, 6), black, x, HEIGHT - 0.6, z, false);
-    add(scene, new THREE.CylinderGeometry(0.07, 0.24, 0.2, 24, 1, true), new THREE.MeshToonMaterial({ color: 0x2f3742, side: THREE.DoubleSide }), x, HEIGHT - 1.18, z, false);
+    add(scene, new THREE.CylinderGeometry(0.07, 0.24, 0.2, 24, 1, true), toon(0x2f3742, { side: THREE.DoubleSide }), x, HEIGHT - 1.18, z, false);
     add(scene, new THREE.SphereGeometry(0.075, 16, 12), glow(0xfff0c8), x, HEIGHT - 1.25, z, false);
   }
   thing('support', 16.5, 10.2, 1.6);
@@ -162,9 +168,9 @@ export function buildWorld(scene) {
 
   // ---------- Rug, couch, plants, coffee ----------
   const rug = drawn(1024, 384, (g, w, h) => { g.fillStyle = '#20282c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8cff00'; g.lineWidth = 9; g.strokeRect(22, 22, w - 44, h - 44); g.font = 'italic 900 170px Arial'; g.textBaseline = 'middle'; g.textAlign = 'right'; g.fillStyle = '#fff'; g.fillText('RIDE', 520, h / 2 + 8); g.textAlign = 'left'; g.fillStyle = '#8cff00'; g.fillText('LINK', 520, h / 2 + 8); });
-  flat(5.4, 2.02, new THREE.MeshToonMaterial({ map: rug, gradientMap: wood.gradientMap }), 11, 0.012, 13.1, -Math.PI / 2);
+  flat(5.4, 2.02, toon(0xffffff, { map: rug }, { roughness: 0.95, metalness: 0 }), 11, 0.012, 13.1, -Math.PI / 2);
   const couch = new THREE.Group(); couch.position.set(16.2, 0, 15.6); couch.rotation.y = Math.PI; scene.add(couch);
-  const blue = toon(0x3f7fcf), deepBlue = toon(0x2f62a6);
+  const blue = either(0x3f7fcf, 0x5e1018, { roughness: 0.36 }), deepBlue = either(0x2f62a6, 0x43090f, { roughness: 0.36 });
   box(couch, 2.7, 0.36, 1, deepBlue, 0, 0.27, 0, 0.09); box(couch, 2.7, 0.72, 0.28, deepBlue, 0, 0.6, -0.4, 0.12); for (const s of [-1, 1]) { box(couch, 0.28, 0.58, 1, deepBlue, s * 1.3, 0.42, 0, 0.12); box(couch, 1.1, 0.2, 0.74, blue, s * 0.57, 0.5, 0.08, 0.08); box(couch, 0.42, 0.4, 0.16, toon(s > 0 ? LIME : 0xf4f1ea), s * 0.85, 0.77, -0.18, 0.07).rotation.set(-0.3, s * -0.2, s * 0.12); }
   solid(16.2, 15.6, 2.9, 1.1); thing('couch', 16.2, 15.2, 1.8);
   const plant = (x, z, size = 1) => {
@@ -189,19 +195,19 @@ export function buildWorld(scene) {
 
   // ---------- Garage ----------
   const mat = drawn(512, 320, (g, w, h) => { g.fillStyle = '#2a3039'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8cff00'; g.lineWidth = 10; g.strokeRect(14, 14, w - 28, h - 28); });
-  flat(3.4, 2, new THREE.MeshToonMaterial({ map: mat, gradientMap: wood.gradientMap }), 23.2, 0.012, 12.6, -Math.PI / 2);
+  flat(3.4, 2, toon(0xffffff, { map: mat }), 23.2, 0.012, 12.6, -Math.PI / 2);
   const bike = makeBike(); bike.position.set(23.2, 0.015, 12.6); bike.rotation.y = 0.32; bike.scale.setScalar(1.12); scene.add(bike);
   solid(23.2, 12.6, 1.9, 0.9); thing('bike', 23.2, 12.6, 1.9);
   const door = drawn(512, 384, (g, w, h) => { for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? '#a9b3bf' : '#b7c0cb'; g.fillRect(0, i * 64, w, 64); g.fillStyle = '#87929f'; g.fillRect(0, i * 64 + 58, w, 6); } });
-  flat(3.8, 2.8, new THREE.MeshToonMaterial({ map: door, gradientMap: wood.gradientMap }), BOUNDS.x2 - 0.03, 1.4, 12.8, 0, -Math.PI / 2);
+  flat(3.8, 2.8, toon(NIGHT ? 0x4a4d57 : 0xffffff, { map: door }, { metalness: 0.7, roughness: 0.4 }), BOUNDS.x2 - 0.03, 1.4, 12.8, 0, -Math.PI / 2);
   box(scene, 0.6, 0.95, 1.5, toon(0xd8403a), 25.6, 0.475, 15.6, 0.03); for (let i = 0; i < 4; i++) box(scene, 0.02, 0.03, 1.2, metal, 25.29, 0.2 + i * 0.21, 15.6, 0.009); solid(25.6, 15.6, 0.7, 1.6);
   for (const y of [0.1, 0.3]) { const tyre = add(scene, new THREE.TorusGeometry(0.27, 0.095, 12, 28), black, 21, y, 16.3); tyre.rotation.x = Math.PI / 2; } solid(21, 16.3, 0.75, 0.75);
 
   // Front door
-  box(scene, 2.3, 2.6, 0.08, metal, 11, 1.3, BOUNDS.z2 - 0.03, 0.03); for (const s of [-1, 1]) { const leaf = add(scene, new THREE.PlaneGeometry(0.98, 2.35), new THREE.MeshBasicMaterial({ color: 0xbfe0f0 }), 11 + s * 0.53, 1.24, BOUNDS.z2 - 0.08, false); leaf.rotation.y = Math.PI; box(scene, 0.04, 0.5, 0.05, limeGlow, 11 + s * 0.1, 1.15, BOUNDS.z2 - 0.12, 0.015); }
+  box(scene, 2.3, 2.6, 0.08, metal, 11, 1.3, BOUNDS.z2 - 0.03, 0.03); for (const s of [-1, 1]) { const leaf = add(scene, new THREE.PlaneGeometry(0.98, 2.35), new THREE.MeshBasicMaterial({ color: NIGHT ? 0x23406e : 0xbfe0f0 }), 11 + s * 0.53, 1.24, BOUNDS.z2 - 0.08, false); leaf.rotation.y = Math.PI; box(scene, 0.04, 0.5, 0.05, limeGlow, 11 + s * 0.1, 1.15, BOUNDS.z2 - 0.12, 0.015); }
   thing('door', 11, 16.8, 1.6);
 
   // Whatever stands against the south wall, so it can step aside when the camera is behind it.
   const front = scene.children.filter((o) => o.position.z > 15.4 && !o.isLight);
-  return { solids, things, front, tick: (t) => ticks.forEach((f) => f(t)) };
+  return { solids, things, front, hall, tick: (t) => ticks.forEach((f) => f(t)) };
 }

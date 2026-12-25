@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { BOUNDS, DESKS, buildWorld } from './world.js';
 import { makeRobot } from './people.js';
 import { makeRider } from './rider.js';
+import { NIGHT } from './kit.js';
+import { filmNight } from './night.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = { 'mobile-dev': 0x2f8fff, 'backend-dev': 0xb06bff, 'qa-tester': 0xffb020, 'code-reviewer': 0xff5a5a, marketing: 0xff6fc0, operations: 0x5fc400 };
@@ -12,21 +14,23 @@ const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from)
 
 export function openOffice(DATA, chatApi) {
   // ---------- Scene ----------
-  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !NIGHT, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  let sharpness = Math.min(devicePixelRatio, 2);
+  let sharpness = Math.min(devicePixelRatio, NIGHT ? 1.5 : 2);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xcfe6fa);
-  scene.fog = new THREE.Fog(0xcfe6fa, 24, 50);
-  scene.add(new THREE.HemisphereLight(0xf2f7ff, 0x9fa6c4, 1.9));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
-  sun.position.set(2, 15, 19); sun.target.position.set(13, 0, 8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(touch ? 1536 : 2560);
-  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 45 });
-  sun.shadow.normalBias = 0.035; sun.shadow.bias = -0.0004;
-  scene.add(sun, sun.target);
+  if (!NIGHT) {
+    scene.background = new THREE.Color(0xcfe6fa);
+    scene.fog = new THREE.Fog(0xcfe6fa, 24, 50);
+    scene.add(new THREE.HemisphereLight(0xf2f7ff, 0x9fa6c4, 1.9));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
+    sun.position.set(2, 15, 19); sun.target.position.set(13, 0, 8);
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(touch ? 1536 : 2560);
+    Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 45 });
+    sun.shadow.normalBias = 0.035; sun.shadow.bias = -0.0004;
+    scene.add(sun, sun.target);
+  }
 
   const world = buildWorld(scene);
   const rider = makeRider();
@@ -45,11 +49,13 @@ export function openOffice(DATA, chatApi) {
 
   // ---------- Camera ----------
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 80);
-  const orbit = { yaw: 0, pitch: 0.24, distance: 4.3, idle: 9 };
+  const orbit = { yaw: 0, pitch: NIGHT ? 0.1 : 0.24, distance: 4.3, idle: 9 };
   const eye = new THREE.Vector3(11, 3, 21), look = new THREE.Vector3(11, 1.4, 14);
+  const night = NIGHT ? filmNight(renderer, scene, camera, world.hall, touch) : null;
   function resize() {
     renderer.setPixelRatio(sharpness);
     renderer.setSize(innerWidth, innerHeight, false);
+    night?.resize(sharpness);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 0.8 ? 62 : 46;
     camera.updateProjectionMatrix();
@@ -271,7 +277,7 @@ export function openOffice(DATA, chatApi) {
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000), t = now / 1000;
     // Trade sharpness for smoothness on slower phones.
-    if (++frames > 40 && now - last < 400) { slow += now - last > 34 ? 1 : -0.5; slow = Math.max(0, slow); if (slow > 50 && sharpness > 1) { sharpness = Math.max(1, sharpness - 0.5); slow = 0; resize(); } }
+    if (++frames > 40 && now - last < 400) { slow += now - last > 34 ? 1 : -0.5; slow = Math.max(0, slow); if (slow > 50) { slow = 0; if (sharpness > 1) { sharpness = Math.max(1, sharpness - 0.5); resize(); } else night?.lighten(); } }
     last = now;
     walk(dt);
     rider.group.position.set(me.x, 0, me.z); rider.group.rotation.y = me.angle;
@@ -290,7 +296,7 @@ export function openOffice(DATA, chatApi) {
       $('more').style.visibility = talk.n >= line.length ? 'visible' : 'hidden';
     }
     world.tick(t); film(dt); nearby(); labels();
-    renderer.render(scene, camera);
+    if (night) night.render(); else renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
   $('hud').textContent = `${DATA.riders.toLocaleString()} riders, ${DATA.updated}`;
