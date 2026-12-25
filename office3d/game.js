@@ -5,7 +5,7 @@ import { makeRobot } from './people.js';
 import { makeRider } from './rider.js';
 import { NIGHT } from './kit.js';
 import { filmNight } from './night.js';
-import { makeHunter } from './hunter.js';
+import { makeHero } from './hero.js';
 import { CREW } from './crew.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,7 +35,7 @@ export function openOffice(DATA, chatApi) {
   }
 
   const world = buildWorld(scene);
-  const rider = NIGHT ? makeHunter() : makeRider();
+  const rider = NIGHT ? makeHero() : makeRider();
   scene.add(rider.group);
   const me = { x: 11, z: 15.2, angle: Math.PI, speed: 0 };
   const agents = Object.keys(COLORS).filter((id) => DATA.agents[id]).map((id) => {
