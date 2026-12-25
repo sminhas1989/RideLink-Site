@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<meta name="robots" content="noindex, nofollow" />
+<title>RideLink Office</title>
+<style>
+  @font-face { font-family: Pixel; src: url("PressStart2P.ttf"); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #05070a; color: #f5f6f8; font-family: Pixel, monospace; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); outline: 6px solid #1c222b; border-radius: 4px; }
+  canvas { display: block; image-rendering: pixelated; }
+  #hud { position: absolute; left: 2%; top: 2.5%; background: rgba(5, 7, 10, 0.85); padding: 0.6em 0.8em; font-size: calc(var(--px) * 4.5px); line-height: 1; border-radius: 4px; }
+  #hud b { color: #8cff00; font-weight: 400; }
+  #box { position: absolute; left: 2.5%; right: 2.5%; bottom: 3%; min-height: 27%; background: #f7f9f2; color: #14181d; border: calc(var(--px) * 1.5px) solid #14181d; outline: calc(var(--px) * 1px) solid #8cff00; border-radius: calc(var(--px) * 4px); padding: 3% 4%; font-size: calc(var(--px) * 7px); line-height: 1.75; }
+  #box[hidden] { display: none; }
+  #who { color: #2c7a00; font-size: 0.85em; margin-bottom: 0.4em; }
+  #more { position: absolute; right: 3%; bottom: 6%; animation: bob 0.6s steps(2) infinite; }
+  @keyframes bob { 50% { transform: translateY(-25%); } }
+  #pad { display: none; }
+  body:not(.in) #stage, body:not(.in) #pad { display: none; }
+  body.in #login { display: none; }
+  #login { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(360px, 88vw); display: flex; flex-direction: column; gap: 14px; background: #f7f9f2; color: #14181d; border: 6px solid #14181d; outline: 4px solid #8cff00; border-radius: 14px; padding: 26px 22px; }
+  #login[hidden] { display: none; }
+  #login h1 { font-size: 17px; font-weight: 400; text-align: center; margin-bottom: 4px; }
+  #login label { font-size: 10px; display: flex; flex-direction: column; gap: 8px; }
+  #login input { font: 16px "Segoe UI", Arial, sans-serif; padding: 11px 12px; border: 3px solid #14181d; border-radius: 6px; background: #fff; color: #14181d; user-select: text; -webkit-user-select: text; }
+  #login button { font: 13px Pixel, monospace; padding: 15px; border: 3px solid #14181d; border-radius: 6px; background: #8cff00; color: #05070a; cursor: pointer; }
+  #login button:disabled { opacity: 0.55; }
+  #loginError { font-size: 10px; line-height: 1.6; color: #b00020; }
+  #loginError:empty { display: none; }
+  @media (pointer: coarse) {
+    #stage { top: 4%; transform: translate(-50%, 0); }
+    body.in #pad { display: block; }
+    #pad button { position: absolute; width: 64px; height: 64px; border: 0; border-radius: 14px; background: #1c222b; color: #f5f6f8; font: 20px Pixel, monospace; }
+    #pad button:active { background: #8cff00; color: #05070a; }
+    #pad #a { width: 92px; height: 92px; border-radius: 50%; background: #8cff00; color: #05070a; }
+  }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <h1>RIDELINK OFFICE</h1>
+  <label>Email<input type="email" id="email" autocomplete="username" required /></label>
+  <label>Password<input type="password" id="password" autocomplete="current-password" required /></label>
+  <div id="loginError" role="alert"></div>
+  <button id="loginButton">ENTER</button>
+</form>
+<div id="stage">
+  <canvas id="game"></canvas>
+  <div id="hud"></div>
+  <div id="box" hidden role="status" aria-live="polite"><div id="who"></div><div id="text"></div><div id="more">&#9660;</div></div>
+</div>
+<div id="pad">
+  <button data-d="up" aria-label="Up" style="left:84px;bottom:164px">&#9650;</button>
+  <button data-d="left" aria-label="Left" style="left:16px;bottom:96px">&#9664;</button>
+  <button data-d="right" aria-label="Right" style="left:152px;bottom:96px">&#9654;</button>
+  <button data-d="down" aria-label="Down" style="left:84px;bottom:28px">&#9660;</button>
+  <button id="a" aria-label="Talk" style="right:28px;bottom:84px">A</button>
+</div>
+<script>
+function openOffice(DATA) {
+const T = 16, VIEW_W = 17, VIEW_H = 12, MAP_W = 27, MAP_H = 18;
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+canvas.width = VIEW_W * T; canvas.height = VIEW_H * T;
+
+// ---------- Characters (16x20, drawn from text) ----------
+const HEAD = {
+  down: ['....KKKKKKKK....', '...KHHHHHHHHK...', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHSSSSSSSSHK..', '..KHSSSSSSSSHK..', '..KHSESSSSESHK..', '..KHSESSSSESHK..', '...KSSSSSSSSK...', '....KKKKKKKK....'],
+  up: ['....KKKKKKKK....', '...KHHHHHHHHK...', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '...KHHHHHHHHK...', '....KKKKKKKK....'],
+  left: ['....KKKKKKKK....', '...KHHHHHHHHK...', '..KHHHHHHHHHHK..', '..KHHHHHHHHHHK..', '..KSSSSSHHHHHK..', '..KSSSSSHHHHHK..', '..KSESSSHHHHHK..', '..KSESSSHHHHHK..', '...KSSSSHHHHK...', '....KKKKKKKK....'],
+};
+const BODY = {
+  down: ['...KCCCAACCCK...', '..KCCCCAACCCCK..', '..KCKCCAACCKCK..', '..KDKCCAACCKDK..', '...KKDDDDDDKK...'],
+  up: ['...KCCCCCCCCK...', '..KCCCAAAACCCK..', '..KCKCCCCCCKCK..', '..KDKCCCCCCKDK..', '...KKDDDDDDKK...'],
+  left: ['....KCCCCCCK....', '....KCCCCCCK....', '....KCKCCKCK....', '....KCKDDKCK....', '....KKDDDDKK....'],
+};
+const LEGS = {
+  front: [
+    ['....KPPPPPPK....', '....KPPKKPPK....', '....KPPKKPPK....', '....KBBKKBBK....', '....KKK..KKK....'],
+    ['....KPPPPPPK....', '....KPPKKPPK....', '....KBBKKPPK....', '....KKK.KBBK....', '.........KKK....'],
+    ['....KPPPPPPK....', '....KPPKKPPK....', '....KPPKKBBK....', '....KBBK.KKK....', '....KKK.........'],
+  ],
+  left: [
+    ['.....KPPPPK.....', '.....KPPPPK.....', '.....KPPPPK.....', '....KBBBBBK.....', '....KKKKKKK.....'],
+    ['....KPPPPPK.....', '...KPPKKPPK.....', '..KPPK..KPPK....', '..KBBK..KBBK....', '..KKK....KKK....'],
+    ['.....KPPPPK.....', '.....KPPPPK.....', '.....KPPPK......', '....KBBBK.......', '....KKKKK.......'],
+  ],
+};
+const sprites = {};
+function sprite(palette, dir, frame) {
+  const key = palette.id + dir + frame;
+  if (sprites[key]) return sprites[key];
+  const base = dir === 'right' ? 'left' : dir;
+  const rows = [...HEAD[base], ...BODY[base], ...LEGS[base === 'left' ? 'left' : 'front'][frame]];
+  const c = document.createElement('canvas'); c.width = 16; c.height = 22;
+  const g = c.getContext('2d');
+  if (dir === 'right') { g.translate(16, 0); g.scale(-1, 1); }
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { g.fillStyle = palette[ch]; g.fillRect(x, y + 2, 1, 1); } }));
+  if (palette.robot) { g.fillStyle = '#14181d'; g.fillRect(7, 0, 2, 2); g.fillStyle = palette.C; g.fillRect(7, 0, 2, 1); }
+  return (sprites[key] = c);
+}
+const robot = (id, C, D) => ({ id, robot: true, K: '#14181d', H: '#cdd5de', S: '#1b2733', E: '#8cff00', C, D, A: '#f5f6f8', P: '#5b6673', B: '#38414b' });
+const ME = { id: 'me', K: '#0b0e12', H: '#262d36', S: '#4fc3ff', E: '#d9f3ff', C: '#20262e', D: '#151a20', A: '#8cff00', P: '#2b3b57', B: '#0f1318' };
+
+// ---------- The office ----------
+const objects = [
+  { k: 'desk', x: 3, y: 5, w: 3, agent: 'mobile-dev' }, { k: 'desk', x: 9, y: 5, w: 3, agent: 'backend-dev' }, { k: 'desk', x: 15, y: 5, w: 3, agent: 'qa-tester' },
+  { k: 'desk', x: 3, y: 10, w: 3, agent: 'code-reviewer' }, { k: 'desk', x: 9, y: 10, w: 3, agent: 'marketing' }, { k: 'desk', x: 15, y: 10, w: 3, thing: 'support', empty: true },
+  { k: 'desk', x: 22, y: 5, w: 3, agent: 'operations' },
+  { k: 'boss', x: 3, y: 14, w: 4, thing: 'mydesk' },
+  { k: 'board', x: 3, y: 1, w: 4, thing: 'roadmap' }, { k: 'world', x: 9, y: 1, w: 4, thing: 'worldmap' },
+  { k: 'coffee', x: 17, y: 2, w: 1, thing: 'coffee' },
+  { k: 'server', x: 21, y: 2, w: 1, thing: 'servers' }, { k: 'server', x: 25, y: 2, w: 1, thing: 'servers' },
+  { k: 'bike', x: 22, y: 12, w: 3, thing: 'bike' },
+  { k: 'couch', x: 14, y: 14, w: 3, thing: 'couch' },
+  { k: 'plant', x: 1, y: 2, w: 1, thing: 'plant' }, { k: 'plant', x: 1, y: 16, w: 1, thing: 'plant' }, { k: 'plant', x: 18, y: 16, w: 1, thing: 'plant' }, { k: 'plant', x: 25, y: 9, w: 1, thing: 'plant' },
+  { k: 'door', x: 10, y: 17, w: 2, thing: 'door' },
+];
+const agents = [
+  { id: 'mobile-dev', x: 4, y: 4, look: robot('mob', '#2f8fff', '#1d5fae') }, { id: 'backend-dev', x: 10, y: 4, look: robot('back', '#b06bff', '#7440b0') },
+  { id: 'qa-tester', x: 16, y: 4, look: robot('qa', '#ffb020', '#b87a08') }, { id: 'code-reviewer', x: 4, y: 9, look: robot('rev', '#ff5a5a', '#b23434') },
+  { id: 'marketing', x: 10, y: 9, look: robot('mkt', '#ff6fc0', '#b83f84') }, { id: 'operations', x: 23, y: 4, look: robot('ops', '#5fc400', '#3d8000') },
+].map((a) => ({ ...a, dir: 'down', seen: false }));
+const isWall = (x, y) => x <= 0 || y <= 1 || x >= MAP_W - 1 || y >= MAP_H - 1 || (x === 20 && y !== 7 && y !== 8 && y !== 13 && y !== 14);
+const at = {};
+objects.forEach((o) => { for (let i = 0; i < o.w; i++) at[`${o.x + i},${o.y}`] = { agent: o.agent, thing: o.thing }; });
+agents.forEach((a) => { at[`${a.x},${a.y}`] = { agent: a.id }; });
+const blocked = (x, y) => isWall(x, y) || Boolean(at[`${x},${y}`]);
+
+const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+const draw = {
+  desk(o, x, y, t) {
+    R('#14181d', x, y - 5, 48, 20); R('#c98f55', x + 1, y - 4, 46, 8); R('#dda66b', x + 1, y - 4, 46, 2); R('#8f5f33', x + 1, y + 4, 46, 10); R('#74492a', x + 23, y + 4, 2, 10);
+    R('#14181d', x + 4, y - 13, 16, 12); R(o.empty ? '#4b545f' : '#5b6673', x + 5, y - 12, 14, 9); if (!o.empty) R('#8cff00', x + 11, y - 9, 2, 2); R('#14181d', x + 10, y - 2, 4, 2);
+    if (o.empty) { R('#f7f9f2', x + 28, y - 9, 15, 8); R('#14181d', x + 30, y - 7, 11, 1); R('#14181d', x + 30, y - 5, 8, 1); return; }
+    R('#f5f6f8', x + 38, y - 4, 5, 5); R('#6b4a2b', x + 39, y - 3, 3, 1);
+    if (Math.floor(t / 500) % 2) R('#dfe5ec', x + 40, y - 8, 1, 2);
+    R('#f7f9f2', x + 28, y - 3, 7, 5); R('#9aa3ad', x + 29, y - 2, 5, 1); R('#9aa3ad', x + 29, y, 4, 1);
+  },
+  boss(o, x, y) {
+    R('#0b0e12', x, y - 6, 64, 21); R('#2b323b', x + 1, y - 5, 62, 9); R('#8cff00', x + 1, y + 3, 62, 1); R('#1b2027', x + 1, y + 4, 62, 10);
+    R('#8cff00', x + 27, y + 7, 3, 4); R('#f5f6f8', x + 32, y + 7, 3, 4);
+    [6, 26].forEach((d) => { R('#0b0e12', x + d, y - 16, 19, 13); R('#0f2c12', x + d + 1, y - 15, 17, 10); });
+    R('#8cff00', x + 8, y - 8, 3, 2); R('#8cff00', x + 12, y - 10, 3, 4); R('#8cff00', x + 16, y - 13, 3, 7); R('#4fc3ff', x + 29, y - 12, 12, 1); R('#4fc3ff', x + 29, y - 9, 8, 1);
+    R('#262d36', x + 50, y - 12, 10, 9); R('#4fc3ff', x + 51, y - 9, 8, 3); R('#8cff00', x + 54, y - 12, 2, 3);
+  },
+  board(o, x, y) {
+    R('#14181d', x, y - 12, 64, 25); R('#f7f9f2', x + 2, y - 10, 60, 21); R('#8a94a0', x + 2, y + 11, 60, 2);
+    [[6, 6], [18, 2], [31, 3], [44, -3], [54, -6]].forEach(([a, b], i, all) => { R('#2c7a00', x + a, y + b, 4, 4); if (i) R('#8cff00', x + all[i - 1][0] + 4, y + all[i - 1][1] + 1, a - all[i - 1][0] - 4, 1); });
+    R('#ff5a5a', x + 6, y - 7, 18, 2);
+  },
+  world(o, x, y, t) {
+    R('#14181d', x, y - 12, 64, 25); R('#0d2438', x + 2, y - 10, 60, 21);
+    [[5, -7, 14, 6], [9, -1, 6, 3], [13, 2, 6, 7], [28, -7, 8, 4], [28, -2, 9, 9], [37, -8, 18, 7], [42, -1, 6, 4], [48, 4, 9, 4]].forEach((r) => R('#2c5b43', x + r[0], y + r[1], r[2], r[3]));
+    R('#8cff00', x + 11, y - 2, 2, 2); const on = Math.floor(t / 350) % 2; [[46, 2], [48, 3], [50, 2]].forEach(([a, b]) => R(on ? '#d6ff9e' : '#8cff00', x + a, y + b, 2, 2));
+  },
+  coffee(o, x, y, t) { R('#14181d', x + 1, y - 10, 14, 24); R('#b23434', x + 2, y - 9, 12, 7); R('#4b545f', x + 2, y - 2, 12, 15); R('#14181d', x + 5, y - 1, 6, 5); R('#f5f6f8', x + 6, y + 1, 4, 3); R(Math.floor(t / 600) % 2 ? '#8cff00' : '#3d8000', x + 11, y - 7, 2, 2); },
+  server(o, x, y, t) { R('#0b0e12', x + 1, y - 16, 14, 30); R('#2b323b', x + 2, y - 15, 12, 28); for (let i = 0; i < 6; i++) { R('#14181d', x + 3, y - 13 + i * 4, 10, 3); R(Math.sin(t / 170 + i * 2 + o.x) > 0 ? '#8cff00' : '#244d00', x + 4, y - 12 + i * 4, 2, 1); R(Math.sin(t / 230 + i + o.x) > 0.3 ? '#4fc3ff' : '#173648', x + 8, y - 12 + i * 4, 2, 1); } },
+  bike(o, x, y) {
+    R('rgba(0,0,0,.35)', x + 2, y + 11, 44, 3);
+    [5, 33].forEach((d) => { R('#0b0e12', x + d + 1, y, 10, 12); R('#0b0e12', x + d, y + 1, 12, 10); R('#7a8592', x + d + 3, y + 3, 6, 6); R('#0b0e12', x + d + 5, y + 5, 2, 2); });
+    R('#14181d', x + 13, y - 1, 22, 9); R('#8cff00', x + 17, y - 5, 16, 7); R('#5fc400', x + 17, y, 14, 2); R('#14181d', x + 6, y - 5, 13, 4); R('#8cff00', x + 3, y - 7, 6, 3); R('#ff3b3b', x + 2, y - 5, 2, 2);
+    R('#8cff00', x + 32, y - 7, 8, 7); R('#4fc3ff', x + 34, y - 11, 5, 5); R('#14181d', x + 29, y - 9, 4, 2); R('#9aa3ad', x + 15, y + 6, 14, 2); R('#f5f6f8', x + 21, y - 3, 3, 3);
+  },
+  couch(o, x, y) { R('#14181d', x, y - 7, 48, 21); R('#2f5f9e', x + 1, y - 6, 46, 8); R('#3d78c4', x + 5, y + 1, 18, 8); R('#3d78c4', x + 25, y + 1, 18, 8); R('#24497a', x + 1, y, 4, 12); R('#24497a', x + 43, y, 4, 12); R('#1b3860', x + 5, y + 9, 38, 4); },
+  plant(o, x, y) { R('#14181d', x + 3, y + 3, 10, 11); R('#c9663a', x + 4, y + 4, 8, 9); R('#1d5c25', x + 3, y - 8, 10, 11); R('#2f8a3a', x + 1, y - 5, 5, 5); R('#2f8a3a', x + 9, y - 7, 6, 6); R('#59b866', x + 5, y - 9, 4, 5); },
+  door(o, x, y) { R('#0b0e12', x, y - 2, 32, 18); R('#5a7f99', x + 2, y, 13, 14); R('#5a7f99', x + 17, y, 13, 14); R('#a9d3ea', x + 4, y + 1, 3, 8); R('#a9d3ea', x + 19, y + 1, 3, 8); R('#8cff00', x + 8, y - 2, 16, 2); },
+};
+function floor(cx, cy) {
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    const px = x * T - cx, py = y * T - cy;
+    if (px < -T || py < -T || px > canvas.width || py > canvas.height) continue;
+    if (isWall(x, y)) {
+      const back = y <= 1 && x > 0 && x < MAP_W - 1 && x !== 20;
+      R(back ? '#33404e' : '#1a2029', px, py, T, T);
+      if (back && y === 1) { R('#2a3541', px, py + 11, T, 3); R('#8cff00', px, py + 14, T, 2); }
+      if (!back) R('#242c37', px, py, T, 2);
+      continue;
+    }
+    if (x > 20 && y > 8) { R((x + y) % 2 ? '#59616b' : '#535b65', px, py, T, T); if (y === 9) R('#e8c22a', px, py, T, 2); }
+    else if (x > 20) { R('#46525f', px, py, T, T); R('#3e4954', px, py, T, 1); R('#3e4954', px, py, 1, T); }
+    else { R(y % 2 ? '#bd8853' : '#b9834f', px, py, T, T); R('#a97646', px, py + 15, T, 1); if ((x + (y % 3) * 2) % 5 === 0) R('#a97646', px, py, 1, T); }
+  }
+  R('#1d2a22', 7 * T - cx, 12 * T - cy, 6 * T, 2 * T - 6); R('#8cff00', 7 * T + 2 - cx, 12 * T + 2 - cy, 6 * T - 4, 1); R('#8cff00', 7 * T + 2 - cx, 14 * T - 9 - cy, 6 * T - 4, 1);
+  ctx.font = '8px Pixel, monospace'; ctx.fillStyle = '#f5f6f8'; ctx.fillText('RIDELINK', 8 * T - cx, 12 * T + 17 - cy);
+}
+
+// ---------- Playing ----------
+const me = { x: 10, y: 14, fx: 10, fy: 14, dir: 'up', t: 1, step: 0 };
+const held = [];
+let talk = null, last = 0, muted = false, audio = null;
+function beep(f, d = 0.04) {
+  if (muted) return;
+  try { audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = 0.025; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + d); } catch { /* sound is optional */ }
+}
+const box = document.getElementById('box'), whoEl = document.getElementById('who'), textEl = document.getElementById('text'), moreEl = document.getElementById('more');
+function say(who, lines) { talk = { who, lines, i: 0, n: 0, clock: 0 }; whoEl.textContent = who; textEl.textContent = ''; box.hidden = false; }
+function action() {
+  if (talk) {
+    const line = talk.lines[talk.i];
+    if (talk.n < line.length) { talk.n = line.length; return; }
+    talk.i += 1; talk.n = 0; beep(520);
+    if (talk.i >= talk.lines.length) { talk = null; box.hidden = true; }
+    return;
+  }
+  if (me.t < 1) return;
+  const [dx, dy] = DIRS[me.dir];
+  let hit = at[`${me.x + dx},${me.y + dy}`];
+  // Things on the back wall are one row further up.
+  if (!hit && me.dir === 'up' && me.y === 2) hit = at[`${me.x},1`];
+  if (!hit) return;
+  beep(660);
+  if (hit.agent) { const a = agents.find((x) => x.id === hit.agent), d = DATA.agents[hit.agent]; a.seen = true; a.dir = me.y < a.y ? 'up' : me.y > a.y ? 'down' : me.x < a.x ? 'left' : 'right'; say(d.name, d.lines); }
+  else { const [title, ...lines] = DATA.things[hit.thing]; say(title, lines); }
+}
+const KEYS = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right' };
+let run = false;
+const press = (d) => { if (!held.includes(d)) held.unshift(d); };
+const release = (d) => { const i = held.indexOf(d); if (i >= 0) held.splice(i, 1); };
+addEventListener('keydown', (e) => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  run = e.shiftKey;
+  if (KEYS[k]) { press(KEYS[k]); e.preventDefault(); }
+  else if (['Enter', ' ', 'z'].includes(k)) { if (!e.repeat) action(); e.preventDefault(); }
+  else if (k === 'm') muted = !muted;
+});
+addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; run = e.shiftKey; if (KEYS[k]) release(KEYS[k]); });
+addEventListener('blur', () => { held.length = 0; });
+document.querySelectorAll('#pad [data-d]').forEach((b) => { b.addEventListener('pointerdown', () => press(b.dataset.d)); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => release(b.dataset.d))); });
+document.getElementById('a').addEventListener('pointerdown', action);
+document.getElementById('stage').addEventListener('pointerdown', () => { if (talk) action(); });
+
+function update(dt) {
+  if (talk) {
+    const line = talk.lines[talk.i];
+    talk.clock += dt;
+    while (talk.clock > 24 && talk.n < line.length) { talk.clock -= 24; talk.n += 1; if (talk.n % 3 === 0) beep(340, 0.015); }
+    if (talk.n >= line.length) talk.clock = 0;
+    textEl.textContent = line.slice(0, talk.n);
+    moreEl.style.visibility = talk.n >= line.length ? 'visible' : 'hidden';
+  }
+  if (me.t < 1) { me.t = Math.min(1, me.t + dt / (run ? 105 : 185)); if (me.t < 1) return; me.fx = me.x; me.fy = me.y; }
+  if (talk || !held.length) return;
+  me.dir = held[0];
+  const [dx, dy] = DIRS[me.dir];
+  if (blocked(me.x + dx, me.y + dy)) return;
+  me.x += dx; me.y += dy; me.t = 0; me.step ^= 1;
+}
+function render(t) {
+  const px = (me.fx + (me.x - me.fx) * me.t) * T, py = (me.fy + (me.y - me.fy) * me.t) * T;
+  const cx = Math.round(Math.max(0, Math.min(MAP_W * T - canvas.width, px + 8 - canvas.width / 2)));
+  const cy = Math.round(Math.max(0, Math.min(MAP_H * T - canvas.height, py + 8 - canvas.height / 2)));
+  floor(cx, cy);
+  const items = objects.map((o) => ({ base: o.y * T + (o.y <= 1 ? 0 : 14), go: () => draw[o.k](o, o.x * T - cx, o.y * T - cy, t) }));
+  const person = (look, x, y, dir, frame) => { R('rgba(0,0,0,.28)', x + 3 - cx, y + 13 - cy, 10, 3); ctx.drawImage(sprite(look, dir, frame), Math.round(x - cx), Math.round(y - 7 - cy)); };
+  agents.forEach((a, i) => items.push({ base: a.y * T + 14, go: () => {
+    const bob = Math.sin(t / 420 + i * 1.7) > 0.6 ? 1 : 0;
+    person(a.look, a.x * T, a.y * T - bob, a.dir, 0);
+    if (DATA.agents[a.id].alert && !a.seen) { const h = Math.floor(t / 300) % 2; R('#14181d', a.x * T + 4 - cx, a.y * T - 20 - h - cy, 8, 11); R('#ffe14d', a.x * T + 5 - cx, a.y * T - 19 - h - cy, 6, 9); R('#14181d', a.x * T + 7 - cx, a.y * T - 18 - h - cy, 2, 4); R('#14181d', a.x * T + 7 - cx, a.y * T - 13 - h - cy, 2, 2); }
+  } }));
+  items.push({ base: py + 14.5, go: () => person(ME, px, py, me.dir, me.t < 1 && me.t > 0.15 && me.t < 0.85 ? 1 + me.step : 0) });
+  items.sort((a, b) => a.base - b.base).forEach((i) => i.go());
+}
+function fit() {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const s = Math.max(1, Math.min(innerWidth / canvas.width, (coarse ? innerHeight - 260 : innerHeight - 24) / canvas.height));
+  const scale = coarse ? s : Math.max(1, Math.floor(s * 2) / 2);
+  canvas.style.width = `${canvas.width * scale}px`; canvas.style.height = `${canvas.height * scale}px`;
+  document.documentElement.style.setProperty('--px', scale);
+}
+document.getElementById('hud').innerHTML = `<b>RIDELINK HQ</b> ${DATA.riders.toLocaleString()} riders, ${DATA.updated}`;
+addEventListener('resize', fit); fit();
+window.__office = { me, agents, objects, blocked, at, MAP_W, MAP_H, talking: () => Boolean(talk) };
+say('RIDELINK HQ', ['Welcome in, boss! Walk with the arrow keys. Hold Shift to run.', 'Press Enter to talk or look at things. Go see anyone with a "!" first.']);
+(function loop(t) { const dt = Math.min(50, t - last); last = t; update(dt); render(t); requestAnimationFrame(loop); })(0);
+}
+</script>
+<script type="module">
+// On ride-link.app the content comes from get_hq_office(), which only
+// answers the owner's account. This page's code is public; the content is
+// not. Opened as a local file, it reads office-data.js instead.
+const enter = (data) => { document.body.classList.add('in'); openOffice(data); };
+
+if (location.protocol === 'file:') {
+  const script = document.createElement('script');
+  script.src = 'office-data.js';
+  script.onload = () => enter(window.OFFICE);
+  document.body.append(script);
+} else {
+  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+  // Same public key as hq.html. Same site, so a dashboard sign-in carries over.
+  const supabase = createClient('https://pzlchlsioqetkaebynoo.supabase.co', 'sb_publishable_jM9S9mIfIkSYYx5sJSXNDQ_-4TX8Hgh');
+  const form = document.getElementById('login'), errorEl = document.getElementById('loginError'), button = document.getElementById('loginButton');
+  const showLogin = (message = '') => { form.hidden = false; errorEl.textContent = message; };
+
+  const load = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return showLogin();
+    const { data, error } = await supabase.rpc('get_hq_office');
+    if (error) return showLogin('Could not load the office. Please try again.');
+    if (!data) { await supabase.auth.signOut(); return showLogin('This account can\'t enter the office.'); }
+    enter(data);
+  };
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    button.disabled = true; errorEl.textContent = '';
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: document.getElementById('email').value.trim(), password: document.getElementById('password').value });
+      if (error) showLogin(error.message); else await load();
+    } finally { button.disabled = false; }
+  });
+  await load();
+}
+</script>
+</body>
+</html>
