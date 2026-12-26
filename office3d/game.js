@@ -37,7 +37,7 @@ export function openOffice(DATA, chatApi) {
   const world = buildWorld(scene);
   const rider = NIGHT ? makeHero() : makeRider();
   scene.add(rider.group);
-  const me = { x: 11, z: 15.2, angle: Math.PI, speed: 0 };
+  const me = { x: 11, z: 15.2, angle: Math.PI, speed: 0, pace: 0, turning: 0 };
   const agents = Object.keys(COLORS).filter((id) => DATA.agents[id]).map((id) => {
     const [x, z] = DESKS[id], model = NIGHT ? CREW[id]() : makeRobot(COLORS[id]);
     model.group.position.set(x, 0, z - 0.95);
@@ -202,14 +202,19 @@ export function openOffice(DATA, chatApi) {
     let x = stick.x, y = stick.y;
     keys.forEach((k) => { if (DIRECTIONS[k]) { x += DIRECTIONS[k][0]; y += DIRECTIONS[k][1]; } });
     const push = talk || chatWith ? 0 : Math.min(1, Math.hypot(x, y));
-    const want = push * (keys.has('Shift') || Math.hypot(stick.x, stick.y) > 0.92 ? 5.8 : 3.3);
-    me.speed += (want - me.speed) * ease(want > me.speed ? 9 : 14, dt);
-    if (push) me.angle += turnTo(me.angle, orbit.yaw + Math.PI + Math.atan2(-x, y)) * ease(13, dt);
+    const want = push * (keys.has('Shift') || Math.hypot(stick.x, stick.y) > 0.92 ? 7.2 : 3.8);
+    me.speed += Math.max(-26 * dt, Math.min(15 * dt, want - me.speed));
+    // Turn quickly when slow, in a wider arc at a sprint
+    const facing = me.angle, startX = me.x, startZ = me.z;
+    if (push) { const most = (13 - me.speed * 0.85) * dt; me.angle += Math.max(-most, Math.min(most, turnTo(me.angle, orbit.yaw + Math.PI + Math.atan2(-x, y)) * ease(14, dt))); }
+    me.turning += ((dt > 0 ? (me.angle - facing) / dt : 0) - me.turning) * ease(10, dt);
     if (me.speed > 0.05) {
       const step = me.speed * dt, nx = me.x + Math.sin(me.angle) * step, nz = me.z + Math.cos(me.angle) * step;
       if (free(nx, me.z)) me.x = nx;
       if (free(me.x, nz)) me.z = nz;
     }
+    // Legs follow the ground really covered, so nobody runs on the spot against a desk
+    me.pace = dt > 0 ? Math.hypot(me.x - startX, me.z - startZ) / dt : 0;
     // Let the camera drift around behind you, unless you just moved it yourself.
     orbit.idle += dt;
     if (push && orbit.idle > 1.2) orbit.yaw -= Math.max(-1, Math.min(1, x)) * dt * 1.15;
@@ -235,6 +240,9 @@ export function openOffice(DATA, chatApi) {
     const k = ease(talk ? 4.5 : 9, dt);
     eye.lerp(wantEye, k); look.lerp(wantLook, ease(talk ? 5.5 : 12, dt));
     camera.position.copy(eye); camera.lookAt(look);
+    // Widen the view a little at a sprint
+    const lens = (camera.aspect < 0.8 ? 62 : 46) + Math.max(0, me.pace - 3.8) * 2;
+    if (Math.abs(camera.fov - lens) > 0.05) { camera.fov += (lens - camera.fov) * ease(4, dt); camera.updateProjectionMatrix(); }
     const outside = eye.z > BOUNDS.z2 - 0.3;
     world.front.forEach((o) => { o.visible = !outside; });
   }
@@ -284,7 +292,7 @@ export function openOffice(DATA, chatApi) {
     walk(dt);
     rider.group.position.set(me.x, 0, me.z); rider.group.rotation.y = me.angle;
     if (talk?.agent) me.angle += turnTo(me.angle, Math.atan2(talk.agent.x - me.x, talk.agent.z - me.z)) * ease(8, dt);
-    rider.animate(dt, me.speed, t);
+    rider.animate(dt, me.pace, t, me.turning);
     agents.forEach((a) => {
       const dx = me.x - a.x, dz = me.z - a.z, close = Math.hypot(dx, dz) < 4.2;
       // Step aside when the camera would be inside them
