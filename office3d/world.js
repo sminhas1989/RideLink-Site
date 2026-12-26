@@ -8,7 +8,7 @@ import { makeBike } from './people.js';
 export const BOUNDS = { x1: 1, x2: 26, z1: 1.5, z2: 17 };
 export const DESKS = {
   'mobile-dev': [4.5, 5], 'backend-dev': [10.5, 5], 'qa-tester': [16.5, 5],
-  'code-reviewer': [4.5, 10], marketing: [10.5, 10], support: [16.5, 10], operations: [23.5, 5.4],
+  'code-reviewer': [4.5, 10], marketing: [10.5, 10], support: [16.5, 10], operations: [23.5, 5.4], scout: [23.5, 9.2],
 };
 const HEIGHT = NIGHT ? 7 : 4;
 
@@ -107,7 +107,7 @@ export function buildWorld(scene) {
   // ---------- Desks ----------
   const code = drawn(256, 160, (g, w, h) => { g.fillStyle = '#142029'; g.fillRect(0, 0, w, h); ['#8cff00', '#4fc3ff', '#ff6fc0', '#ffb020'].forEach((c, i) => { g.fillStyle = c; for (let k = 0; k < 3; k++) g.fillRect(18 + ((i + k) % 3) * 16, 18 + (i + k * 4) * 11, 50 + ((i * 47 + k * 31) % 110), 5); }); });
   const mug = (parent, x, z, color) => { add(parent, new THREE.CylinderGeometry(0.045, 0.04, 0.1, 16), toon(color), x, 0.83, z); add(parent, new THREE.TorusGeometry(0.03, 0.009, 6, 14), toon(color), x + 0.05, 0.83, z); };
-  const colors = { 'mobile-dev': 0x2f8fff, 'backend-dev': 0xb06bff, 'qa-tester': 0xffb020, 'code-reviewer': 0xff5a5a, marketing: 0xff6fc0, operations: 0x5fc400, support: 0x9aa4b0 };
+  const colors = { 'mobile-dev': 0x2f8fff, 'backend-dev': 0xb06bff, 'qa-tester': 0xffb020, 'code-reviewer': 0xff5a5a, marketing: 0xff6fc0, operations: 0x5fc400, scout: 0x1fc7bd, support: 0x9aa4b0 };
   for (const [id, [x, z]] of Object.entries(DESKS)) {
     const desk = new THREE.Group(); desk.position.set(x, 0, z); scene.add(desk);
     box(desk, 2.5, 0.07, 0.95, wood, 0, 0.75, 0, 0.03);

@@ -272,6 +272,66 @@ export function makeObserver() {
   });
 }
 
+// ---------- Talon: the falcon that finds things ----------
+export function makeTalon() {
+  const m = materials(), group = new THREE.Group();
+  const stand = new Part(group);
+  stand.put(m.dark, new THREE.CylinderGeometry(0.24, 0.3, 0.07, 28), { at: [0, 0.035, 0] }).put(m.gold, new THREE.TorusGeometry(0.25, 0.014, 8, 40), { at: [0, 0.075, 0], turn: [Math.PI / 2, 0, 0] });
+  stand.put(m.dark, rod(0.04, 0.062, 0.9), { at: [0, 0.95, 0] }).put(m.gold, new THREE.TorusGeometry(0.055, 0.014, 8, 24), { at: [0, 0.6, 0], turn: [Math.PI / 2, 0, 0] });
+  stand.put(m.dark, new THREE.CylinderGeometry(0.034, 0.034, 0.78, 14), { at: [0, 0.96, 0], turn: [0, 0, Math.PI / 2] }).put(m.gold, new THREE.OctahedronGeometry(0.055, 0), { twin: true, at: [0.42, 0.96, 0] }).bake();
+
+  // Body, leaning forward over the perch
+  const body = new Part(group, 0, 1, 0), girth = (v) => 0.05 + 0.155 * Math.sin(0.35 + v * 2.35), lean = (v) => -0.1 + v * 0.13;
+  body.put(m.dark, surface(26, 16, (u, v) => { const a = -u * Math.PI * 2, r = girth(v); return [Math.cos(a) * r, 0.1 + v * 0.62, Math.sin(a) * r * 1.05 + lean(v)]; }));
+  for (let row = 0; row < 5; row++) {
+    const v = 0.24 + row * 0.15, wide = 2 + (row % 2);
+    for (let i = 0; i < wide; i++) {
+      const a = (i + (wide === 2 ? 0.5 : 0)) * 0.52, r = girth(v) + 0.006, here = { at: [Math.sin(a) * r, 0.16 + v * 0.62, Math.cos(a) * r * 1.05 + lean(v)], turn: [-0.16, a, Math.PI], size: [1.75, 0.235, 1] };
+      body.armor(FEATHER, 0.03, { ...here, twin: a > 0, plate: row === 4 ? m.gold : m.ivory });
+    }
+  }
+  for (let i = -2; i <= 2; i++) body.armor(FEATHER, 0.02, { at: [i * 0.035, 0.24, -0.15 - Math.abs(i) * 0.008], turn: [0.42, Math.PI, Math.PI + i * 0.09], size: [1.3, 0.62 - Math.abs(i) * 0.05, 1], plate: i % 2 ? m.gold : m.ivory });
+  // Legs, with gold talons locked around the bar
+  body.put(m.dark, rod(0.05, 0.022, 0.24), { twin: true, at: [0.095, 0.2, -0.03], turn: [0.06, 0, 0] });
+  body.armor([[-0.05, 0.1], [0.05, 0.1], [0.045, -0.04], [0, -0.14], [-0.045, -0.04]], 0.04, { twin: true, at: [0.098, 0.15, 0.03], turn: [-0.05, 0.2, 0] });
+  for (const x of [-0.032, 0, 0.032]) body.put(m.gold, new THREE.TorusGeometry(0.044, 0.0095, 6, 14, 3.6).rotateY(Math.PI / 2), { twin: true, at: [0.095 + x, -0.04, 0], turn: [0.5, 0, 0] });
+
+  // Folded wings that lift when it talks
+  const wing = (side) => {
+    const w = new Part(body.group, side * 0.165, 0.62, -0.02, side < 0);
+    w.armor([[-0.13, 0.04], [0, 0.13, 1], [0.12, 0.06], [0.13, -0.12], [0.02, -0.26], [-0.1, -0.14]], 0.06, { at: [0.045, -0.02, 0], turn: [0.1, 1.45, 0] });
+    for (let i = 0; i < 7; i++) { const k = i / 6; w.armor(FEATHER, 0.02, { at: [0.035 - k * 0.012, -0.1 + k * 0.03, 0.05 - k * 0.15], turn: [0.16 + k * 0.32, 1.5, Math.PI], size: [1.25, 0.6 + k * 0.17, 1] }); }
+    for (let i = 0; i < 5; i++) { const k = i / 4; w.armor(FEATHER, 0.02, { plate: m.gold, at: [0.058, -0.06 + k * 0.03, 0.05 - k * 0.12], turn: [0.14 + k * 0.3, 1.5, Math.PI], size: [1.15, 0.36 + k * 0.05, 1] }); }
+    return w.bake().group;
+  };
+  const wings = [wing(1), wing(-1)];
+
+  // Head: hooked beak, swept crest, and a spyglass over one eye
+  const neck = new THREE.Group(); neck.position.set(0, 0.74, 0.05); body.group.add(neck);
+  const head = new Part(neck);
+  head.put(m.dark, new THREE.SphereGeometry(0.098, 20, 16), { at: [0, 0.07, 0.01], size: [0.95, 1, 1.12] });
+  head.armor(mirrored([[0, 0.12], [0.05, 0.1], [0.082, 0.02], [0.05, -0.035], [0, -0.02]]), 0.045, { at: [0, 0.095, 0.075], turn: [-0.42, 0, 0] });
+  head.armor([[-0.02, -0.05], [0.07, -0.03], [0.09, 0.04], [-0.01, 0.075], [-0.12, 0.05]], 0.03, { twin: true, at: [0.078, 0.07, 0], turn: [0, 1.35, 0] });
+  head.put(m.gold, new THREE.ConeGeometry(0.036, 0.13, 10).rotateX(Math.PI / 2), { at: [0, 0.055, 0.17], turn: [0.32, 0, 0], size: [0.85, 1.15, 1] }).put(m.gold, new THREE.ConeGeometry(0.017, 0.06, 8).rotateX(Math.PI), { at: [0, 0.018, 0.219], turn: [-0.2, 0, 0] });
+  for (let i = -1; i <= 1; i++) head.armor(FEATHER, 0.02, { at: [i * 0.035, 0.12, -0.05], turn: [-1.05 - Math.abs(i) * 0.12, 0, i * -0.22], size: [0.8, 0.25 - Math.abs(i) * 0.05, 1], plate: i ? m.gold : m.ivory });
+  head.put(m.core, new THREE.SphereGeometry(0.017, 12, 10), { twin: true, at: [0.062, 0.085, 0.088], size: [1, 0.8, 0.7] });
+  head.put(m.gold, new THREE.CylinderGeometry(0.036, 0.031, 0.075, 20, 1, true).rotateX(Math.PI / 2), { at: [0.066, 0.086, 0.12], turn: [0, 0.32, 0] }).put(m.dark, new THREE.TorusGeometry(0.036, 0.008, 8, 24), { at: [0.078, 0.086, 0.156], turn: [0, 0.32, 0] });
+  head.bake(); body.bake();
+
+  const beats = [pulse(body.group, 0, 0.47, 0.2, 0.03)];
+  // Birds don't pan. They snap to a new spot and hold it.
+  let spot = 0, until = 0, turn = 0, tip = 0;
+  return alive({ group, beats, height: 2.12, focus: 1.62 }, (k, { talking }, look, idle) => {
+    if (k > until) { spot = (Math.random() - 0.5) * 2.2; until = k + 0.7 + Math.random() * 2.2; }
+    turn += ((idle ? spot : look) - turn) * 0.24;
+    tip += ((idle ? 0.12 : Math.sin(k * 0.9) * 0.16) - tip) * 0.1;
+    neck.rotation.set(talking ? Math.sin(k * 9) * 0.05 : 0.04, turn, tip);
+    body.group.rotation.set(0.07 + Math.sin(k * 1.3) * 0.012, look * 0.22, 0);
+    const lift = talking ? 0.5 + Math.sin(k * 3.2) * 0.12 : 0.05 + Math.max(0, Math.sin(k * 0.45) - 0.93) * 4;
+    wings.forEach((w, i) => { const s = i ? -1 : 1; w.rotation.z += (s * lift - w.rotation.z) * 0.12; });
+  });
+}
+
 export const CREW = {
   'code-reviewer': () => makeAegis(),
   'mobile-dev': () => makeAegis({ cape: 'tornBlack', sword: false }),
@@ -279,4 +339,5 @@ export const CREW = {
   'qa-tester': makeRavager,
   marketing: makeSeraph,
   operations: makeObserver,
+  scout: makeTalon,
 };

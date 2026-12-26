@@ -9,7 +9,7 @@ import { makeHero } from './hero.js';
 import { CREW } from './crew.js';
 
 const $ = (id) => document.getElementById(id);
-const COLORS = { 'mobile-dev': 0x2f8fff, 'backend-dev': 0xb06bff, 'qa-tester': 0xffb020, 'code-reviewer': 0xff5a5a, marketing: 0xff6fc0, operations: 0x5fc400 };
+const COLORS = { 'mobile-dev': 0x2f8fff, 'backend-dev': 0xb06bff, 'qa-tester': 0xffb020, 'code-reviewer': 0xff5a5a, marketing: 0xff6fc0, operations: 0x5fc400, scout: 0x1fc7bd };
 const touch = matchMedia('(pointer: coarse)').matches;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -285,7 +285,7 @@ export function openOffice(DATA, chatApi) {
   }
   let last = performance.now(), slow = 0, frames = 0;
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000), t = now / 1000;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)), t = now / 1000; // The first frame can be stamped before "last"
     // Trade sharpness for smoothness on slower phones.
     if (++frames > 40 && now - last < 400) { slow += now - last > 34 ? 1 : -0.5; slow = Math.max(0, slow); if (slow > 50) { slow = 0; if (sharpness > 1) { sharpness = Math.max(1, sharpness - 0.5); resize(); } else night?.lighten(); } }
     last = now;
