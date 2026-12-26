@@ -13,7 +13,7 @@ const within = (v, most) => Math.max(-most, Math.min(most, v));
 
 export function makeHero() {
   const hero = { group: new THREE.Group(), animate() {} };
-  Promise.all([new GLTFLoader().loadAsync(file('./hero.glb?v=5')), fetch(file('./hero-moves.json?v=5')).then((r) => r.json())]).then(([{ scene }, moves]) => {
+  Promise.all([new GLTFLoader().loadAsync(file('./hero.glb?v=6')), fetch(file('./hero-moves.json?v=6')).then((r) => r.json())]).then(([{ scene }, moves]) => {
     scene.updateMatrixWorld(true);
     const bones = {}, turn = new THREE.Quaternion(), angles = new THREE.Euler();
     scene.traverse((o) => {
@@ -26,6 +26,15 @@ export function makeHero() {
     const pelvis = bones.pelvis.o, standing = pelvis.position.clone();
     // Centered on the hips, so leaning and turning pivot through the body
     const tilt = new THREE.Group(); scene.position.z = -0.1; tilt.add(scene); hero.group.add(tilt);
+
+    // Fingers close around the line they already bend along
+    const place = (name) => bones[name].o.getWorldPosition(new THREE.Vector3()), fingers = [];
+    for (const side of ['l', 'r']) {
+      const knuckle = place(`middle_01_${side}`), along = knuckle.clone().sub(place(`hand_${side}`)), tip = place(`middle_03_${side}`).sub(knuckle);
+      const fold = along.cross(tip).normalize();
+      for (const [finger, amount] of [['middle', 0.5], ['pinky', 0.55], ['thumb', 0.16]]) for (const joint of ['01', '02', '03']) fingers.push({ bone: bones[`${finger}_${joint}_${side}`], fold, amount });
+    }
+    const grip = (tight) => fingers.forEach(({ bone: b, fold, amount }) => b.o.quaternion.copy(b.rest).premultiply(b.above).premultiply(turn.setFromAxisAngle(fold, amount * tight)).premultiply(b.back));
 
     // Every clip is a list of bone turns, 30 a second
     const clips = {};
@@ -68,6 +77,8 @@ export function makeHero() {
       add('head', -push * 0.6, Math.sin(t * 0.55) * 0.12 * (1 - moving) + within(turning * 0.09, 0.4), -lean * 0.6);
       // Keep the sleeves clear of the coat
       add('upperarm_l', 0, 0, 0.13 - moving * 0.04); add('upperarm_r', 0, 0, moving * 0.04 - 0.13);
+
+      grip(0.25 + 0.75 * between(pace, 1, 4));
 
       // The coat trails, lifts with each step and swings wide in turns
       wind += (Math.min(1, pace / 7) - wind) * Math.min(1, dt * 3.5);
