@@ -7,6 +7,9 @@ import { makeHunter } from './hunter.js';
 
 const COAT_SIDE = ['Bone_039', 'Bone_038', 'Bone_037', 'Bone_036', 'Bone_035', 'Bone_034'];
 const COAT_BACK = ['Bone_045', 'Bone_044', 'Bone_043', 'Bone_042', 'Bone_041', 'Bone_040'];
+// How far each finger joint closes at a run. The model has bones for only three
+// fingers and the outer joints carry their neighbors, so those stay as they are.
+const CURL = { middle: [0.45, 0.35, 0], pinky: [0.45, 0.35, 0], thumb: [0, 0, 0] };
 const file = (name) => new URL(name, import.meta.url).href;
 const between = (v, low, high) => Math.max(0, Math.min(1, (v - low) / (high - low)));
 const within = (v, most) => Math.max(-most, Math.min(most, v));
@@ -32,7 +35,7 @@ export function makeHero() {
     for (const side of ['l', 'r']) {
       const knuckle = place(`middle_01_${side}`), along = knuckle.clone().sub(place(`hand_${side}`)), tip = place(`middle_03_${side}`).sub(knuckle);
       const fold = along.cross(tip).normalize();
-      for (const [finger, amount] of [['middle', 0.5], ['pinky', 0.55], ['thumb', 0.16]]) for (const joint of ['01', '02', '03']) fingers.push({ bone: bones[`${finger}_${joint}_${side}`], fold, amount });
+      for (const [finger, joints] of Object.entries(CURL)) joints.forEach((amount, i) => fingers.push({ bone: bones[`${finger}_0${i + 1}_${side}`], fold, amount }));
     }
     const grip = (tight) => fingers.forEach(({ bone: b, fold, amount }) => b.o.quaternion.copy(b.rest).premultiply(b.above).premultiply(turn.setFromAxisAngle(fold, amount * tight)).premultiply(b.back));
 
