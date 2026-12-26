@@ -596,7 +596,7 @@
     // owner's own account simply gets empty results back from each one.
     const SUPABASE_URL = 'https://pzlchlsioqetkaebynoo.supabase.co';
     const ANON_KEY = 'sb_publishable_jM9S9mIfIkSYYx5sJSXNDQ_-4TX8Hgh';
-    const POLL_MS = 15000;
+    const POLL_MS = 60000;
     // Same public (`pk.`) Mapbox token already shipped inside the mobile
     // app (src/lib/env.ts) — public-use tokens are safe to embed, same
     // reasoning as the Supabase anon key above. Pulled in so this map uses
@@ -616,6 +616,7 @@
     const signOutButton = document.getElementById('signOutButton');
 
     let pollHandle = null;
+    let lastRefreshAt = 0;
 
     function showLogin(message) {
       if (pollHandle) { clearInterval(pollHandle); pollHandle = null; }
@@ -629,8 +630,15 @@
       hqRoot.classList.add('visible');
       await refreshAll();
       if (pollHandle) clearInterval(pollHandle);
-      pollHandle = setInterval(refreshAll, POLL_MS);
+      // Each refresh runs 10 reports. Skipping them in a hidden tab matters:
+      // this page used to be 40% of the app's database work.
+      pollHandle = setInterval(() => { if (!document.hidden) refreshAll(); }, POLL_MS);
     }
+
+    // Catch up right away when the tab is opened again.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && pollHandle && Date.now() - lastRefreshAt >= POLL_MS) refreshAll();
+    });
 
     loginForm.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1194,6 +1202,7 @@
     }
 
     async function refreshAll() {
+      lastRefreshAt = Date.now();
       try {
         const calls = {
           stats: supabase.rpc('get_signup_stats'),
