@@ -206,14 +206,14 @@
   }
 
   /* live rides list */
-  .ride-row {
+  .ride-row, .signup-row {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 10px 0;
     border-bottom: 1px solid var(--ink-700);
   }
-  .ride-row:last-child { border-bottom: none; }
+  .ride-row:last-child, .signup-row:last-child { border-bottom: none; }
 
   .ride-avatar {
     width: 36px;
@@ -237,9 +237,10 @@
     flex-shrink: 0;
   }
 
-  .ride-main { flex: 1; min-width: 0; }
-  .ride-name { font-size: 14px; font-weight: 700; color: var(--text); }
-  .ride-meta { font-size: 12px; color: var(--text-secondary); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ride-main, .signup-main { flex: 1; min-width: 0; }
+  .ride-name, .signup-name { font-size: 14px; font-weight: 700; color: var(--text); }
+  .ride-meta, .signup-meta { font-size: 12px; color: var(--text-secondary); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .signup-time { font-size: 12px; color: var(--text-secondary); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
   .ride-stats { text-align: right; flex-shrink: 0; }
   .ride-distance { font-size: 14px; font-weight: 700; color: var(--blue); font-variant-numeric: tabular-nums; }
@@ -582,6 +583,14 @@
             </div>
           </div>
         </div>
+
+        <div class="panel">
+          <div class="panel-title">
+            <h2>Latest Signups</h2>
+            <span class="panel-count" id="recentSignupsCount"></span>
+          </div>
+          <div id="recentSignupsList"><div class="empty-row">Loading…</div></div>
+        </div>
       </div>
     </div>
   </div>
@@ -740,6 +749,30 @@
               <div class="ride-distance">${ride.distance_miles != null ? Number(ride.distance_miles).toFixed(1) + ' mi' : '—'}</div>
               <div class="ride-duration">${ride.top_speed_mph != null ? Math.round(ride.top_speed_mph) + ' mph top' : ''}</div>
             </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderRecentSignups(signups) {
+      const listEl = document.getElementById('recentSignupsList');
+      const countEl = document.getElementById('recentSignupsCount');
+      const rows = signups.slice(0, 10);
+      countEl.textContent = rows.length ? `Last ${rows.length}` : '';
+      if (!rows.length) {
+        listEl.innerHTML = '<div class="empty-row">No signups yet.</div>';
+        return;
+      }
+      listEl.innerHTML = rows.map((s) => {
+        const name = s.display_name || s.username || 'Rider';
+        const avatar = `<div class="ride-avatar-fallback">${escapeHtml(initials(name))}</div>`;
+        return `
+          <div class="signup-row">
+            ${avatar}
+            <div class="signup-main">
+              <div class="signup-name">${escapeHtml(name)}</div>
+              <div class="signup-meta">${escapeHtml(s.city || 'Location unknown')}</div>
+            </div>
+            <div class="signup-time">${formatRelative(s.created_at)}</div>
           </div>`;
       }).join('');
     }
@@ -1261,6 +1294,7 @@
         });
         renderEntityMarkers(crews, events, groupRides);
         renderLiveFeed(recentRes.data || [], ridesRes.data || []);
+        renderRecentSignups(recentRes.data || []);
 
         hqStatus.classList.remove('error');
         hqStatusText.textContent = `Live · updated ${new Date().toLocaleTimeString()}`;
